@@ -1,0 +1,18 @@
+# One-click deploy on Render (free plan): New + > Blueprint > pick this repo.
+# The free plan has no persistent disk: the SQLite file is recreated and re-seeded
+# with demo data on every restart/redeploy, which is fine for a demo.
+services:
+  - type: web
+    name: dealership-erp
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ERP_SEED_DEMO
+        value: "1"
+      - key: AUTH_SECRET
+        generateValue: true
