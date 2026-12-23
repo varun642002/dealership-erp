@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { Button, FormField, Input, Modal, Select, SubmitButton } from "@/components/ui";
 import { recordInvoice } from "@/app/(app)/procurement/actions";
 import { formatINR } from "@/lib/money";
-import { FormError, useOnSuccess, type ActionState } from "./shared";
+import { DialogActions, FormError, useOnSuccess, type ActionState } from "./shared";
 
 export type BillablePo = { id: number; no: string; supplier_name: string; total: number; billed: number; paid: number; status: string };
 
@@ -16,7 +16,7 @@ function Form({ pos, initialPoId, today, onClose }: { pos: BillablePo[]; initial
   const fe = state?.fieldErrors;
   return (
     <form action={action} className="space-y-4">
-      <FormField label="Purchase order" htmlFor="inv-po" error={fe?.poId}>
+      <FormField label="Purchase order" htmlFor="inv-po" error={fe?.poId} required>
         <Select id="inv-po" name="poId" value={poId} onChange={(e) => setPoId(e.target.value)} required>
           <option value="" disabled>
             Select a purchase order
@@ -36,7 +36,7 @@ function Form({ pos, initialPoId, today, onClose }: { pos: BillablePo[]; initial
           <Input id="inv-date" name="date" type="date" defaultValue={today} max={today} required />
         </FormField>
       </div>
-      <FormField label="Invoice amount (Rs.)" htmlFor="inv-amt" error={fe?.amount} hint={po ? `Order total ${formatINR(po.total)}` : undefined}>
+      <FormField label="Invoice amount" htmlFor="inv-amt" error={fe?.amount} hint={po ? `Order total ${formatINR(po.total)}` : undefined} required>
         <Input
           key={poId}
           id="inv-amt"
@@ -44,18 +44,20 @@ function Form({ pos, initialPoId, today, onClose }: { pos: BillablePo[]; initial
           type="number"
           min="0.01"
           step="0.01"
+          prefix="₹"
+          inputClassName="tnum"
           defaultValue={po ? (po.total / 100).toFixed(2) : ""}
           required
           invalid={!!fe?.amount}
         />
       </FormField>
       <FormError state={state} />
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>
+      <DialogActions>
+        <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <SubmitButton>Record invoice</SubmitButton>
-      </div>
+      </DialogActions>
     </form>
   );
 }
@@ -81,7 +83,7 @@ export function InvoiceButton({
       <Button variant={variant} size={size} onClick={() => setOpen(true)} disabled={pos.length === 0}>
         {label}
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Record supplier invoice">
+      <Modal open={open} onClose={() => setOpen(false)} title="Record supplier invoice" description="Log the bill the supplier sent against a purchase order.">
         <Form pos={pos} initialPoId={initialPoId} today={today} onClose={() => setOpen(false)} />
       </Modal>
     </>

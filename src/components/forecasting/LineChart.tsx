@@ -1,4 +1,5 @@
-/** Dependency-free SVG line chart (server component). Gaps (null) break the line. */
+/** Dependency-free SVG line chart (server component). Gaps (null) break the line. Hover a column for a guide + native tooltip. */
+import { useId } from "react";
 
 export type ChartSeries = {
   name: string;
@@ -12,11 +13,11 @@ export type ChartSeries = {
 export type ChartBand = { lower: (number | null)[]; upper: (number | null)[]; color: string; label: string };
 
 export const MODEL_COLORS: Record<string, string> = {
-  ma: "#78716c",
-  ses: "#0284c7",
-  holt_winters: "#7c3aed",
-  arima: "#d97706",
-  sarima: "#dc2626",
+  ma: "#8a9186",
+  ses: "#2a8b98",
+  holt_winters: "#127a4b",
+  arima: "#d9930d",
+  sarima: "#d64557",
 };
 
 function niceMax(v: number): number {
@@ -30,6 +31,8 @@ function niceMax(v: number): number {
 function fmt(v: number): string {
   return Math.abs(v) >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10);
 }
+
+const TICK = { fontSize: 11, fill: "#8a9186", fontVariantNumeric: "tabular-nums" } as const;
 
 export function LineChart({
   labels,
@@ -47,6 +50,7 @@ export function LineChart({
   /** index of the first forecast point: draws a divider and a "forecast" caption */
   forecastFrom?: number;
 }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const W = 800;
   const H = height;
   const ml = 46;
@@ -79,6 +83,25 @@ export function LineChart({
     return d.trim();
   };
 
+  /** Closed area under each continuous run of the series (used for the soft gradient fill). */
+  const areaPath = (vals: (number | null)[]) => {
+    const runs: number[][] = [];
+    let cur: number[] = [];
+    vals.forEach((v, i) => {
+      if (v === null || !Number.isFinite(v)) {
+        if (cur.length) runs.push(cur);
+        cur = [];
+      } else cur.push(i);
+    });
+    if (cur.length) runs.push(cur);
+    return runs
+      .filter((r) => r.length > 1)
+      .map((r) => `M${x(r[0]).toFixed(1)},${(mt + ph).toFixed(1)} ` + r.map((i) => `L${x(i).toFixed(1)},${y(vals[i] as number).toFixed(1)}`).join(" ") + ` L${x(r[r.length - 1]).toFixed(1)},${(mt + ph).toFixed(1)} Z`)
+      .join(" ");
+  };
+  const first = series[0];
+  const withArea = !!first && !first.dashed && series.length <= 2;
+
   let bandPath = "";
   if (band) {
     const idx = band.upper.map((_, i) => i).filter((i) => band.upper[i] !== null && band.lower[i] !== null);
@@ -93,69 +116,89 @@ export function LineChart({
 
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
   const every = Math.max(1, Math.ceil(n / 12));
+  const colW = n === 1 ? pw : pw / (n - 1);
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} className="h-auto w-full">
-        {ticks.map((t) => (
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} className="h-auto w-full overflow-visible">
+        <defs>
+          {withArea && (
+            <linearGradient id={`${uid}-area`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor={first.color} stopOpacity="0.2" />
+              <stop offset="100%" stopColor={first.color} stopOpacity="0" />
+            </linearGradient>
+          )}
+        </defs>
+        {ticks.map((t, i) => (
           <g key={t}>
-            <line x1={ml} x2={W - mr} y1={y(t)} y2={y(t)} stroke="#e7e5e4" strokeWidth={1} />
-            <text x={ml - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill="#78716c">
+            <line x1={ml} x2={W - mr} y1={y(t)} y2={y(t)} stroke={i === 0 ? "#dfe2da" : "#eceee8"} strokeWidth={1} strokeDasharray={i === 0 ? undefined : "3 4"} />
+            <text x={ml - 8} y={y(t) + 4} textAnchor="end" style={TICK}>
               {fmt(t)}
             </text>
           </g>
         ))}
         {labels.map((l, i) =>
           i % every === 0 || i === n - 1 ? (
-            <text key={i} x={x(i)} y={H - mb + 16} textAnchor="middle" fontSize={11} fill="#78716c">
+            <text key={i} x={x(i)} y={H - mb + 18} textAnchor="middle" style={TICK}>
               {l}
             </text>
           ) : null,
         )}
         {forecastFrom !== undefined && forecastFrom > 0 && forecastFrom < n && (
           <g>
-            <rect x={x(forecastFrom - 0.5)} y={mt} width={W - mr - x(forecastFrom - 0.5)} height={ph} fill="#faf6f0" opacity={0.8} />
-            <line x1={x(forecastFrom - 0.5)} x2={x(forecastFrom - 0.5)} y1={mt} y2={mt + ph} stroke="#d6d3d1" strokeDasharray="4 3" />
-            <text x={x(forecastFrom - 0.5) + 6} y={mt + 12} fontSize={11} fill="#a8793f">
+            <rect x={x(forecastFrom - 0.5)} y={mt} width={W - mr - x(forecastFrom - 0.5)} height={ph} fill="#faf6ee" opacity={0.9} rx={6} />
+            <line x1={x(forecastFrom - 0.5)} x2={x(forecastFrom - 0.5)} y1={mt} y2={mt + ph} stroke="#d4d8cf" strokeDasharray="4 3" />
+            <text x={x(forecastFrom - 0.5) + 8} y={mt + 14} fontSize={11} fontWeight={500} fill="#a8793f">
               forecast
             </text>
           </g>
         )}
-        {bandPath && <path d={bandPath} fill={band!.color} opacity={0.18} />}
+        {bandPath && <path d={bandPath} fill={band!.color} opacity={0.16} />}
+        {withArea && <path d={areaPath(first.values)} fill={`url(#${uid}-area)`} />}
         {series.map((s) => (
           <g key={s.name}>
             <path
               d={path(s.values)}
               fill="none"
               stroke={s.color}
-              strokeWidth={s.width ?? 2}
+              strokeWidth={s.width ?? 2.25}
               strokeDasharray={s.dashed ? "6 4" : undefined}
               strokeLinejoin="round"
               strokeLinecap="round"
             />
             {s.markers &&
               s.values.map((v, i) =>
-                v === null ? null : (
-                  <circle key={i} cx={x(i)} cy={y(v)} r={3.5} fill="#fff" stroke={s.color} strokeWidth={2}>
-                    <title>{`${s.name} ${labels[i]}: ${fmt(v)}`}</title>
-                  </circle>
-                ),
+                v === null ? null : <circle key={i} cx={x(i)} cy={y(v)} r={3.5} fill="#fff" stroke={s.color} strokeWidth={2} />,
               )}
           </g>
         ))}
+        {labels.map((l, i) => (
+          <g key={`col-${i}`} className="chart-col">
+            <line className="chart-guide" x1={x(i)} x2={x(i)} y1={mt} y2={mt + ph} stroke="#c4cabd" strokeWidth={1} />
+            {series.map((s) => {
+              const v = s.values[i];
+              return v === null || v === undefined || !Number.isFinite(v) ? null : (
+                <circle key={s.name} className="chart-guide" cx={x(i)} cy={y(v)} r={4.5} fill="#fff" stroke={s.color} strokeWidth={2.25} />
+              );
+            })}
+            <rect x={x(i) - colW / 2} y={mt} width={colW} height={ph} fill="transparent">
+              <title>{`${l}\n` + series.map((s) => `${s.name}: ${s.values[i] === null || s.values[i] === undefined ? "-" : fmt(s.values[i] as number)}`).join("\n")}</title>
+            </rect>
+          </g>
+        ))}
       </svg>
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600">
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-small text-stone-600">
         {series.map((s) => (
-          <li key={s.name} className="flex items-center gap-1.5">
+          <li key={s.name} className="flex items-center gap-2">
             <span
-              className="inline-block h-0.5 w-5"
+              className="inline-block w-5 rounded-full"
               style={{ background: s.dashed ? `repeating-linear-gradient(90deg, ${s.color} 0 5px, transparent 5px 8px)` : s.color, height: 3 }}
             />
             {s.name}
           </li>
         ))}
         {band && (
-          <li className="flex items-center gap-1.5">
+          <li className="flex items-center gap-2">
             <span className="inline-block h-3 w-5 rounded-sm" style={{ background: band.color, opacity: 0.3 }} />
             {band.label}
           </li>

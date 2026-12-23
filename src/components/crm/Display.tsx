@@ -1,43 +1,33 @@
-import { Badge } from "@/components/ui";
-import {
-  ENQUIRY_STATUS_LABELS,
-  ENQUIRY_STATUS_TONES,
-  FARMER_TYPE_LABELS,
-  isEnquiryStatus,
-  type FarmerType,
-} from "@/lib/crm/constants";
+import { Badge, DescriptionList, EmptyState as KitEmptyState, StatusBadge } from "@/components/ui";
+import { FARMER_TYPE_LABELS, type FarmerType } from "@/lib/crm/constants";
 
 export function EnquiryStatusBadge({ status }: { status: string }) {
-  if (!isEnquiryStatus(status)) return <Badge>{status}</Badge>;
-  return <Badge tone={ENQUIRY_STATUS_TONES[status]}>{ENQUIRY_STATUS_LABELS[status]}</Badge>;
+  return <StatusBadge status={status} />;
 }
 
 export function FarmerTypeBadge({ type }: { type: string | null }) {
-  if (!type) return <span className="text-stone-400">-</span>;
+  if (!type) return <span className="text-faint">&mdash;</span>;
   return <Badge tone="earth">{FARMER_TYPE_LABELS[type as FarmerType] ?? type}</Badge>;
 }
 
-export function DefList({ items }: { items: [string, React.ReactNode][] }) {
-  return (
-    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-      {items.map(([k, v]) => (
-        <div key={k}>
-          <dt className="text-xs font-medium uppercase tracking-wide text-stone-500">{k}</dt>
-          <dd className="mt-0.5 text-sm text-stone-900">{v || <span className="text-stone-400">-</span>}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+export function DefList({ items, columns = 2 }: { items: [string, React.ReactNode][]; columns?: 1 | 2 | 3 | 4 }) {
+  return <DescriptionList columns={columns} items={items.map(([label, value]) => ({ label, value }))} />;
 }
 
-export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
-  return (
-    <div className="px-4 py-10 text-center">
-      <p className="text-sm font-medium text-stone-700">{title}</p>
-      {hint && <p className="mt-1 text-sm text-stone-500">{hint}</p>}
-      {action && <div className="mt-4 flex justify-center">{action}</div>}
-    </div>
-  );
+export function EmptyState({
+  title,
+  hint,
+  action,
+  icon,
+  compact = true,
+}: {
+  title: string;
+  hint?: string;
+  action?: React.ReactNode;
+  icon?: React.ReactNode;
+  compact?: boolean;
+}) {
+  return <KitEmptyState compact={compact} icon={icon} title={title} description={hint} action={action} />;
 }
 
 /** Build a query string from defined, non-empty values. */
@@ -50,4 +40,14 @@ export function qs(params: Record<string, string | number | undefined | null>): 
 
 export function first(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v) ?? "";
+}
+
+/** "tel:" href that keeps only dialable characters. */
+export function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, "")}`;
+}
+
+/** Whole days from `from` to `to` (both YYYY-MM-DD). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }

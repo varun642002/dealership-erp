@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { CalendarClock, LayoutGrid, List, Plus, ShieldCheck, Wrench } from "lucide-react";
 import { JobStatusBadge, JobTypeBadge } from "@/components/service/badges";
-import { Badge, ButtonLink, Card, EmptyRow, Input, Select, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
-import { buttonClass } from "@/components/ui/Button";
+import {
+  Avatar, Badge, Button, ButtonLink, EmptyRow, FilterBar, FilterChip, FilterSelect, Input, PageHeader, ResultCount, SearchInput, Table, TableCard,
+  TBody, TD, TH, THead, Tabs, TR,
+} from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { getDb } from "@/lib/db";
@@ -45,168 +47,215 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageTop canManage={can(user.role, "service.manage")} />
+      <PageHeader
+        title="Job cards"
+        description="Service jobs from reception to delivery."
+        actions={
+          <>
+            <ButtonLink href="/service/due" variant="secondary">
+              <CalendarClock size={16} /> Service due
+            </ButtonLink>
+            <ButtonLink href="/service/warranties" variant="secondary">
+              <ShieldCheck size={16} /> Warranties
+            </ButtonLink>
+            {can(user.role, "service.manage") && (
+              <ButtonLink href="/service/jobs/new">
+                <Plus size={16} /> New job card
+              </ButtonLink>
+            )}
+          </>
+        }
+        tabs={
+          <Tabs
+            variant="pill"
+            label="View"
+            active={view}
+            items={[
+              { label: "List", value: "list", href: href({ view: "" }), icon: <List size={15} /> },
+              { label: "Board", value: "board", href: href({ view: "board", status: "" }), icon: <LayoutGrid size={15} /> },
+            ]}
+          />
+        }
+      />
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Link href={href({ status: "" })} className={tab(status === "" && view === "list")}>
-          All <span className="ml-1 text-xs opacity-80">{counts.all}</span>
-        </Link>
-        {JOB_STATUSES.map((s) => (
-          <Link key={s} href={href({ status: s, view: "" })} className={tab(status === s && view === "list")}>
-            {STATUS_LABELS[s]} <span className="ml-1 text-xs opacity-80">{counts[s]}</span>
-          </Link>
-        ))}
-      </div>
+      {view === "list" && (
+        <nav aria-label="Job status" className="mb-4 flex flex-wrap gap-2">
+          <FilterChip href={href({ status: "" })} active={status === ""} count={counts.all}>All</FilterChip>
+          {JOB_STATUSES.map((s) => (
+            <FilterChip key={s} href={href({ status: s, view: "" })} active={status === s} count={counts[s]}>
+              {STATUS_LABELS[s]}
+            </FilterChip>
+          ))}
+        </nav>
+      )}
 
-      <Card className="mb-4 p-4">
-        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6" action="/service/jobs">
-          {view === "board" && <input type="hidden" name="view" value="board" />}
-          {status && view === "list" && <input type="hidden" name="status" value={status} />}
-          <Input name="q" defaultValue={q} placeholder="Search job no., customer, phone, machine" className="lg:col-span-2" aria-label="Search" />
-          <Select name="tech" defaultValue={tech ? String(tech) : ""} aria-label="Technician">
-            <option value="">All technicians</option>
-            {technicians.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </Select>
-          <Input name="from" type="date" defaultValue={from} aria-label="Opened from" />
-          <Input name="to" type="date" defaultValue={to} aria-label="Opened to" />
-          <div className="flex gap-2">
-            <button type="submit" className={buttonClass("primary", "md", "flex-1")}>
-              Filter
-            </button>
-            <Link href={view === "board" ? "/service/jobs?view=board" : "/service/jobs"} className={buttonClass("secondary", "md")}>
-              Reset
-            </Link>
+      {view === "board" ? (
+        <>
+          <div className="mb-4 rounded-xl border border-line bg-surface p-3 shadow-sm sm:px-4">
+            <JobFilters view={view} status={status} q={q} tech={tech} from={from} to={to} technicians={technicians} count={counts.all} />
           </div>
-        </form>
-        <div className="mt-3 flex gap-2 text-sm">
-          <Link href={href({ view: "" })} className={tab(view === "list", true)}>
-            List
-          </Link>
-          <Link href={href({ view: "board", status: "" })} className={tab(view === "board", true)}>
-            Board
-          </Link>
-        </div>
-      </Card>
-
-      {view === "board" ? <Board jobs={jobs} /> : <JobTable jobs={jobs} />}
+          <Board jobs={jobs} counts={counts} />
+        </>
+      ) : (
+        <TableCard toolbar={<JobFilters view={view} status={status} q={q} tech={tech} from={from} to={to} technicians={technicians} count={jobs.length} />}>
+          <JobTable jobs={jobs} />
+        </TableCard>
+      )}
     </>
   );
 }
 
-function tab(active: boolean, small = false) {
-  return cn(
-    "rounded-full border px-3 py-1.5 font-medium transition-colors",
-    small ? "text-xs" : "text-sm",
-    active ? "border-brand-600 bg-brand-600 text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50",
-  );
-}
-
-function PageTop({ canManage }: { canManage: boolean }) {
+function JobFilters({
+  view,
+  status,
+  q,
+  tech,
+  from,
+  to,
+  technicians,
+  count,
+}: {
+  view: "list" | "board";
+  status: string;
+  q: string;
+  tech: number | null;
+  from: string;
+  to: string;
+  technicians: { id: number; name: string }[];
+  count: number;
+}) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Job cards</h1>
-        <p className="mt-1 text-sm text-stone-500">Service jobs from reception to delivery.</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <ButtonLink href="/service/due" variant="secondary">
-          Service due
-        </ButtonLink>
-        <ButtonLink href="/service/warranties" variant="secondary">
-          Warranties
-        </ButtonLink>
-        {canManage && (
-          <ButtonLink href="/service/jobs/new">
-            <Plus size={16} /> New job card
-          </ButtonLink>
-        )}
-      </div>
-    </div>
+    <FilterBar action="/service/jobs">
+      {view === "board" && <input type="hidden" name="view" value="board" />}
+      {status && view === "list" && <input type="hidden" name="status" value={status} />}
+      <SearchInput name="q" defaultValue={q} placeholder="Search job no., customer, phone, machine" aria-label="Search" />
+      <FilterSelect name="tech" defaultValue={tech ? String(tech) : ""} aria-label="Technician">
+        <option value="">All technicians</option>
+        {technicians.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </FilterSelect>
+      <Input name="from" type="date" defaultValue={from} aria-label="Opened from" className="w-auto" />
+      <Input name="to" type="date" defaultValue={to} aria-label="Opened to" className="w-auto" />
+      <Button type="submit" variant="secondary">Filter</Button>
+      <ButtonLink href={view === "board" ? "/service/jobs?view=board" : "/service/jobs"} variant="ghost">
+        Reset
+      </ButtonLink>
+      <ResultCount>
+        {count} job{count === 1 ? "" : "s"}
+      </ResultCount>
+    </FilterBar>
   );
 }
 
 function JobTable({ jobs }: { jobs: JobListRow[] }) {
   return (
-    <Card>
-      <Table>
-        <THead>
-          <TR>
-            <TH>Job no.</TH>
-            <TH>Customer</TH>
-            <TH>Machine</TH>
-            <TH>Type</TH>
-            <TH>Status</TH>
-            <TH>Technician</TH>
-            <TH>Opened</TH>
-            <TH className="text-right">Total</TH>
+    <Table stickyHeader>
+      <THead>
+        <TR>
+          <TH>Job no.</TH>
+          <TH>Customer</TH>
+          <TH>Machine</TH>
+          <TH>Type</TH>
+          <TH>Status</TH>
+          <TH>Technician</TH>
+          <TH>Opened</TH>
+          <TH numeric>Total</TH>
+        </TR>
+      </THead>
+      <TBody>
+        {jobs.length === 0 && (
+          <EmptyRow cols={8} title="No job cards found" action={<ButtonLink href="/service/jobs" variant="secondary" size="sm">Clear filters</ButtonLink>}>
+            Nothing matches these filters. Open a job card when a machine comes in for service.
+          </EmptyRow>
+        )}
+        {jobs.map((j) => (
+          <TR key={j.id}>
+            <TD className="whitespace-nowrap">
+              <Link href={`/service/jobs/${j.id}`} className="font-medium text-brand-700 hover:underline">
+                {j.job_no}
+              </Link>
+            </TD>
+            <TD>
+              <div className="flex items-center gap-2.5">
+                <Avatar name={j.customer_name} size="sm" />
+                <div className="min-w-0">
+                  <div className="font-medium text-ink">{j.customer_name}</div>
+                  <div className="text-small text-muted">{j.customer_phone}</div>
+                </div>
+              </div>
+            </TD>
+            <TD className="max-w-[16rem] truncate text-stone-600" title={j.machine ?? ""}>
+              {j.machine ?? <span className="text-faint">&mdash;</span>}
+            </TD>
+            <TD>
+              <JobTypeBadge type={j.type} />
+            </TD>
+            <TD>
+              <JobStatusBadge status={j.status} />
+            </TD>
+            <TD className="text-stone-600">{j.technician_name ?? <span className="text-faint">Unassigned</span>}</TD>
+            <TD className="whitespace-nowrap text-muted">{formatDate(j.opened_at)}</TD>
+            <TD numeric className="whitespace-nowrap">{formatINR(j.total)}</TD>
           </TR>
-        </THead>
-        <TBody>
-          {jobs.length === 0 && <EmptyRow cols={8}>No job cards match these filters.</EmptyRow>}
-          {jobs.map((j) => (
-            <TR key={j.id}>
-              <TD>
-                <Link href={`/service/jobs/${j.id}`} className="font-medium text-brand-700 hover:underline">
-                  {j.job_no}
-                </Link>
-              </TD>
-              <TD>
-                <div className="font-medium text-stone-900">{j.customer_name}</div>
-                <div className="text-xs text-stone-500">{j.customer_phone}</div>
-              </TD>
-              <TD className="max-w-[16rem] truncate text-stone-600" title={j.machine ?? ""}>
-                {j.machine ?? "-"}
-              </TD>
-              <TD>
-                <JobTypeBadge type={j.type} />
-              </TD>
-              <TD>
-                <JobStatusBadge status={j.status} />
-              </TD>
-              <TD className="text-stone-600">{j.technician_name ?? <span className="text-stone-400">Unassigned</span>}</TD>
-              <TD className="whitespace-nowrap text-stone-500">{formatDate(j.opened_at)}</TD>
-              <TD className="text-right whitespace-nowrap">{formatINR(j.total)}</TD>
-            </TR>
-          ))}
-        </TBody>
-      </Table>
-    </Card>
+        ))}
+      </TBody>
+    </Table>
   );
 }
 
-function Board({ jobs }: { jobs: JobListRow[] }) {
+const COLUMN_DOT: Record<JobStatus, string> = {
+  received: "bg-neutral",
+  inspection: "bg-info",
+  in_progress: "bg-warning",
+  waiting_parts: "bg-danger",
+  completed: "bg-success",
+  delivered: "bg-earth",
+};
+
+function Board({ jobs, counts }: { jobs: JobListRow[]; counts: Record<JobStatus, number> & { all: number } }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3 xl:grid xl:grid-cols-6 xl:overflow-visible">
       {JOB_STATUSES.map((s) => {
         const col = jobs.filter((j) => j.status === s);
         return (
-          <div key={s} className="rounded-xl border border-stone-200 bg-stone-50/60 p-3">
-            <div className="mb-3 flex items-center justify-between">
-              <JobStatusBadge status={s} />
-              <span className="text-xs font-medium text-stone-500">{col.length}</span>
-            </div>
-            <div className="space-y-2">
-              {col.length === 0 && <p className="py-4 text-center text-xs text-stone-400">Empty</p>}
+          <section key={s} aria-label={`${STATUS_LABELS[s]} jobs`} className="flex w-72 shrink-0 flex-col rounded-xl border border-line bg-surface-2 xl:w-auto">
+            <header className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <span aria-hidden className={cn("size-2 rounded-full", COLUMN_DOT[s])} />
+                <h2 className="text-body font-semibold text-ink">{STATUS_LABELS[s]}</h2>
+              </div>
+              <span className="rounded-full bg-surface px-1.5 text-[11px] leading-[18px] text-muted tabular-nums ring-1 ring-line">{counts[s]}</span>
+            </header>
+            <ul className="flex flex-col gap-2 p-2">
+              {col.length === 0 && <li className="rounded-lg border border-dashed border-line-strong px-3 py-6 text-center text-small text-faint">No jobs</li>}
               {col.slice(0, 15).map((j) => (
-                <Link key={j.id} href={`/service/jobs/${j.id}`} className="block rounded-lg border border-stone-200 bg-white p-3 shadow-sm hover:border-brand-400">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-stone-900">{j.job_no}</span>
-                    {j.type !== "paid" && <Badge tone={j.type === "warranty" ? "green" : "blue"}>{j.type === "warranty" ? "Warranty" : "Free"}</Badge>}
-                  </div>
-                  <p className="mt-1 text-sm text-stone-700">{j.customer_name}</p>
-                  <p className="truncate text-xs text-stone-500">{j.machine ?? "-"}</p>
-                  <p className="mt-1 text-xs text-stone-400">
-                    {j.technician_name ?? "Unassigned"} - {formatDate(j.opened_at)}
-                  </p>
-                </Link>
+                <li key={j.id}>
+                  <Link
+                    href={`/service/jobs/${j.id}`}
+                    className="block rounded-lg border border-line bg-surface p-3 shadow-xs transition-[box-shadow,border-color] duration-150 hover:border-line-strong hover:shadow-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500/35"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-body font-semibold text-ink">{j.job_no}</span>
+                      {j.type !== "paid" && <Badge tone={j.type === "warranty" ? "green" : "blue"} size="sm">{j.type === "warranty" ? "Warranty" : "Free"}</Badge>}
+                    </div>
+                    <p className="mt-1 text-body text-stone-700">{j.customer_name}</p>
+                    <p className="truncate text-small text-muted">{j.machine ?? "Machine not recorded"}</p>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line-soft pt-2 text-small text-muted">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Wrench size={12} className="shrink-0" aria-hidden />
+                        <span className="truncate">{j.technician_name ?? "Unassigned"}</span>
+                      </span>
+                      <span className="shrink-0">{formatDate(j.opened_at)}</span>
+                    </div>
+                  </Link>
+                </li>
               ))}
-              {col.length > 15 && <p className="text-center text-xs text-stone-500">+{col.length - 15} more (use the list view)</p>}
-            </div>
-          </div>
+              {col.length > 15 && <li className="text-center text-small text-muted">+{col.length - 15} more (use the list view)</li>}
+            </ul>
+          </section>
         );
       })}
     </div>

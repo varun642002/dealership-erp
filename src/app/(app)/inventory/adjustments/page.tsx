@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Card, CardBody, CardHeader, EmptyRow, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { Boxes } from "lucide-react";
+import { Alert, Card, EmptyRow, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
 import { AdjustmentForm } from "@/components/inventory/InventoryForms";
 import { InventoryTabs } from "@/components/inventory/InventoryTabs";
 import { requirePerm } from "@/lib/auth";
@@ -19,46 +20,52 @@ export default async function AdjustmentsPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHeader title="Inventory" description="Correct stock after a physical count, damage or loss. Every adjustment needs a reason and is audited." />
-      <InventoryTabs role={user.role} active="adjustments" />
+      <PageHeader
+        title="Inventory"
+        icon={<Boxes />}
+        description="Correct stock after a physical count, damage or loss. Every adjustment needs a reason and is audited."
+        tabs={<InventoryTabs role={user.role} active="adjustments" />}
+      />
       <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-2 lg:self-start">
-          <CardHeader title="New adjustment" />
-          <CardBody>
+        <div className="space-y-4 lg:col-span-2 lg:self-start">
+          <Card title="New adjustment" description="Increase or decrease the quantity on hand.">
             <AdjustmentForm products={products} defaultProductId={products.some((p) => p.id === preset) ? preset : undefined} />
-            <p className="mt-4 text-xs text-stone-500">
-              Serialized machines (tractors, tillers) are not adjusted here. Add the unit from the product page instead, so the chassis and engine numbers stay in sync with stock.
-            </p>
-          </CardBody>
-        </Card>
-        <Card className="lg:col-span-3">
-          <CardHeader title="Recent adjustments" />
+          </Card>
+          <Alert tone="info">
+            Serialized machines (tractors, tillers) are not adjusted here. Add the unit from the product page instead, so the chassis and engine numbers stay in sync with stock.
+          </Alert>
+        </div>
+        <Card title="Recent adjustments" description="The last 25 manual changes." padding="none" className="lg:col-span-3">
           <Table>
             <THead>
               <tr>
                 <TH>When</TH>
                 <TH>Product</TH>
-                <TH className="text-right">Change</TH>
+                <TH numeric>Change</TH>
                 <TH>Reason</TH>
                 <TH>By</TH>
               </tr>
             </THead>
             <TBody>
-              {recent.length === 0 && <EmptyRow cols={5}>No manual adjustments yet.</EmptyRow>}
+              {recent.length === 0 && (
+                <EmptyRow cols={5} title="No adjustments yet">
+                  Adjustments you record will be listed here with the reason and who made them.
+                </EmptyRow>
+              )}
               {recent.map((m) => (
                 <TR key={m.id}>
-                  <TD className="whitespace-nowrap text-stone-600">{formatDateTime(m.at)}</TD>
+                  <TD className="whitespace-nowrap text-muted">{formatDateTime(m.at)}</TD>
                   <TD>
-                    <Link href={`/inventory/stock/${m.product_id}`} className="font-medium text-stone-900 hover:text-brand-700">
+                    <Link href={`/inventory/stock/${m.product_id}`} className="font-medium text-ink hover:text-brand-700">
                       {m.product}
                     </Link>
-                    <div className="text-xs text-stone-500">{m.sku}</div>
+                    <div className="text-small text-muted">{m.sku}</div>
                   </TD>
-                  <TD className={`text-right font-semibold tabular-nums ${m.qty_delta > 0 ? "text-green-700" : "text-red-700"}`}>
+                  <TD numeric className={`font-semibold ${m.qty_delta > 0 ? "text-success-ink" : "text-danger-ink"}`}>
                     {m.qty_delta > 0 ? `+${m.qty_delta}` : m.qty_delta}
                   </TD>
-                  <TD className="text-stone-600">{m.reason ?? "-"}</TD>
-                  <TD className="text-stone-600">{m.user_name ?? "System"}</TD>
+                  <TD className="text-muted">{m.reason ?? "-"}</TD>
+                  <TD className="text-muted">{m.user_name ?? "System"}</TD>
                 </TR>
               ))}
             </TBody>

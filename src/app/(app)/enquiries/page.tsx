@@ -1,6 +1,11 @@
 import Link from "next/link";
-import { EmptyState, EnquiryStatusBadge, first, qs } from "@/components/crm/Display";
-import { Button, ButtonLink, Card, Input, PageHeader, Select, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { LayoutGrid, List, Plus } from "lucide-react";
+import { EnquiryBoard } from "@/components/crm/EnquiryBoard";
+import { first, qs } from "@/components/crm/Display";
+import {
+  Avatar, Button, ButtonLink, EmptyRow, FilterBar, FilterChip, FilterSelect, PageHeader, ResultCount, SearchInput, StatusBadge, Table,
+  TableCard, TBody, TD, TH, THead, Tabs, TR,
+} from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
 import {
   ENQUIRY_SOURCES, ENQUIRY_SOURCE_LABELS, ENQUIRY_STATUSES, ENQUIRY_STATUS_LABELS, countEnquiriesByStatus, getAssignableUsers,
@@ -9,7 +14,6 @@ import {
 import { getDb } from "@/lib/db";
 import { formatDate, todayISO } from "@/lib/dates";
 import { formatINR } from "@/lib/money";
-import { cn } from "@/lib/cn";
 
 export const metadata = { title: "Enquiries" };
 
@@ -21,16 +25,18 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
   const source = (ENQUIRY_SOURCES as readonly string[]).includes(first(sp.source)) ? first(sp.source) : "";
   const assignedRaw = first(sp.assigned);
   const assignedTo = assignedRaw === "me" ? user.id : Number.parseInt(assignedRaw, 10) || 0;
+  const view = first(sp.view) === "board" ? "board" : "table";
 
   const db = getDb();
   const filter = { q, source, assignedTo: assignedTo || undefined };
-  const rows = listEnquiries(db, { ...filter, status }, 200, 0);
+  const rows = listEnquiries(db, { ...filter, status: view === "board" ? "" : status }, 200, 0);
   const counts = countEnquiriesByStatus(db, filter);
   const totalAll = ENQUIRY_STATUSES.reduce((n, s) => n + counts[s], 0);
   const users = getAssignableUsers(db);
   const today = todayISO();
   const hasFilter = Boolean(q || source || assignedTo || status);
   const keep = { q, source, assigned: assignedRaw };
+  const viewHref = (v: "table" | "board") => `/enquiries${qs({ ...keep, status: v === "table" ? status : "", view: v === "board" ? "board" : "" })}`;
 
   return (
     <>
@@ -40,98 +46,148 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
         actions={
           <>
             <ButtonLink href="/followups" variant="secondary">Follow-ups</ButtonLink>
-            <ButtonLink href="/enquiries/new">New enquiry</ButtonLink>
+            <ButtonLink href="/enquiries/new"><Plus size={16} /> New enquiry</ButtonLink>
           </>
+        }
+        tabs={
+          <Tabs
+            variant="pill"
+            label="View"
+            active={view}
+            items={[
+              { label: "Table", value: "table", href: viewHref("table"), icon: <List size={15} /> },
+              { label: "Board", value: "board", href: viewHref("board"), icon: <LayoutGrid size={15} /> },
+            ]}
+          />
         }
       />
 
-      <div className="mb-4 flex flex-wrap gap-2" aria-label="Pipeline status">
-        <Link
-          href={`/enquiries${qs(keep)}`}
-          className={cn("rounded-full border px-3 py-1.5 text-sm", !status ? "border-brand-600 bg-brand-600 text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50")}
-        >
-          All <span className="ml-1 opacity-80">{totalAll}</span>
-        </Link>
-        {ENQUIRY_STATUSES.map((s) => (
-          <Link
-            key={s}
-            href={`/enquiries${qs({ ...keep, status: s })}`}
-            className={cn("rounded-full border px-3 py-1.5 text-sm", status === s ? "border-brand-600 bg-brand-600 text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50")}
-          >
-            {ENQUIRY_STATUS_LABELS[s]} <span className="ml-1 opacity-80">{counts[s]}</span>
-          </Link>
-        ))}
-      </div>
-
-      <form method="get" className="mb-4 grid gap-3 sm:grid-cols-[1fr_11rem_11rem_auto]">
-        {status && <input type="hidden" name="status" value={status} />}
-        <Input name="q" defaultValue={q} placeholder="Search customer, phone or product" aria-label="Search enquiries" />
-        <Select name="assigned" defaultValue={assignedRaw} aria-label="Assigned to">
-          <option value="">Anyone</option>
-          <option value="me">Assigned to me</option>
-          {users.map((u) => (
-            <option key={u.id} value={u.id}>{u.name}</option>
+      {view === "table" && (
+        <nav aria-label="Pipeline status" className="mb-4 flex flex-wrap gap-2">
+          <FilterChip href={`/enquiries${qs(keep)}`} active={!status} count={totalAll}>All</FilterChip>
+          {ENQUIRY_STATUSES.map((s) => (
+            <FilterChip key={s} href={`/enquiries${qs({ ...keep, status: s })}`} active={status === s} count={counts[s]}>
+              {ENQUIRY_STATUS_LABELS[s]}
+            </FilterChip>
           ))}
-        </Select>
-        <Select name="source" defaultValue={source} aria-label="Source">
-          <option value="">All sources</option>
-          {ENQUIRY_SOURCES.map((s) => (
-            <option key={s} value={s}>{ENQUIRY_SOURCE_LABELS[s]}</option>
-          ))}
-        </Select>
-        <div className="flex gap-2">
-          <Button type="submit">Filter</Button>
-          {hasFilter && <ButtonLink href="/enquiries" variant="ghost">Clear</ButtonLink>}
-        </div>
-      </form>
+        </nav>
+      )}
 
-      <Card>
-        {rows.length === 0 ? (
-          <EmptyState
-            title={hasFilter ? "No enquiries match these filters" : "No enquiries yet"}
-            hint={hasFilter ? "Try a different status or clear the filters." : "Record the first enquiry when a customer asks about a machine."}
-            action={!hasFilter ? <ButtonLink href="/enquiries/new">New enquiry</ButtonLink> : undefined}
-          />
-        ) : (
-          <Table>
+      {view === "board" ? (
+        <>
+          <div className="mb-4 rounded-xl border border-line bg-surface p-3 shadow-sm sm:px-4">
+            <EnquiryFilters view={view} status={status} q={q} assignedRaw={assignedRaw} source={source} users={users} hasFilter={hasFilter} count={totalAll} />
+          </div>
+          <EnquiryBoard rows={rows} today={today} />
+        </>
+      ) : (
+        <TableCard toolbar={<EnquiryFilters view={view} status={status} q={q} assignedRaw={assignedRaw} source={source} users={users} hasFilter={hasFilter} count={rows.length} />}>
+          <Table stickyHeader>
             <THead>
               <TR>
-                <TH>Date</TH>
                 <TH>Customer</TH>
                 <TH>Product interest</TH>
                 <TH>Source</TH>
-                <TH className="text-right">Budget</TH>
+                <TH numeric>Budget</TH>
                 <TH>Status</TH>
                 <TH>Assigned to</TH>
                 <TH>Next follow-up</TH>
+                <TH>Created</TH>
               </TR>
             </THead>
             <TBody>
+              {rows.length === 0 && (
+                <EmptyRow
+                  cols={8}
+                  title={hasFilter ? "No enquiries match these filters" : "No enquiries yet"}
+                  action={
+                    hasFilter ? (
+                      <ButtonLink href="/enquiries" variant="secondary" size="sm">Clear filters</ButtonLink>
+                    ) : (
+                      <ButtonLink href="/enquiries/new" size="sm">New enquiry</ButtonLink>
+                    )
+                  }
+                >
+                  {hasFilter ? "Try a different status or clear the filters." : "Record the first enquiry when a customer asks about a machine."}
+                </EmptyRow>
+              )}
               {rows.map((e) => (
                 <TR key={e.id}>
-                  <TD className="whitespace-nowrap text-stone-500">{formatDate(e.created_at)}</TD>
                   <TD>
-                    <Link href={`/enquiries/${e.id}`} className="font-medium text-brand-700 hover:underline">{e.customer_name}</Link>
-                    <div className="text-xs text-stone-500">{e.customer_phone}</div>
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={e.customer_name} size="sm" />
+                      <div className="min-w-0">
+                        <Link href={`/enquiries/${e.id}`} className="font-medium text-ink hover:text-brand-700 hover:underline">{e.customer_name}</Link>
+                        <div className="text-small text-muted">{e.customer_phone}</div>
+                      </div>
+                    </div>
                   </TD>
-                  <TD>{e.product_name ?? <span className="text-stone-400">Not decided</span>}</TD>
-                  <TD>{sourceLabel(e.source)}</TD>
-                  <TD className="text-right">{e.budget !== null ? formatINR(e.budget) : "-"}</TD>
-                  <TD><EnquiryStatusBadge status={e.status} /></TD>
-                  <TD>{e.assigned_name ?? "-"}</TD>
+                  <TD>{e.product_name ?? <span className="text-faint">Not decided</span>}</TD>
+                  <TD className="text-muted">{sourceLabel(e.source)}</TD>
+                  <TD numeric className="whitespace-nowrap">{e.budget !== null ? formatINR(e.budget) : <span className="text-faint">&mdash;</span>}</TD>
+                  <TD><StatusBadge status={e.status} /></TD>
+                  <TD className="whitespace-nowrap">{e.assigned_name ?? <span className="text-faint">Unassigned</span>}</TD>
                   <TD className="whitespace-nowrap">
                     {e.next_followup && e.status !== "won" && e.status !== "lost" ? (
-                      <span className={e.next_followup < today ? "font-medium text-red-700" : undefined}>{formatDate(e.next_followup)}</span>
+                      <span className={e.next_followup < today ? "font-medium text-danger-ink" : undefined}>
+                        {formatDate(e.next_followup)}
+                        {e.next_followup < today && <span className="ml-1.5 text-small">overdue</span>}
+                      </span>
                     ) : (
-                      <span className="text-stone-400">-</span>
+                      <span className="text-faint">&mdash;</span>
                     )}
                   </TD>
+                  <TD className="whitespace-nowrap text-muted">{formatDate(e.created_at)}</TD>
                 </TR>
               ))}
             </TBody>
           </Table>
-        )}
-      </Card>
+        </TableCard>
+      )}
     </>
+  );
+}
+
+function EnquiryFilters({
+  view,
+  status,
+  q,
+  assignedRaw,
+  source,
+  users,
+  hasFilter,
+  count,
+}: {
+  view: "table" | "board";
+  status: string;
+  q: string;
+  assignedRaw: string;
+  source: string;
+  users: { id: number; name: string }[];
+  hasFilter: boolean;
+  count: number;
+}) {
+  return (
+    <FilterBar>
+      {view === "board" && <input type="hidden" name="view" value="board" />}
+      {view === "table" && status && <input type="hidden" name="status" value={status} />}
+      <SearchInput name="q" defaultValue={q} placeholder="Search customer, phone or product" aria-label="Search enquiries" />
+      <FilterSelect name="assigned" defaultValue={assignedRaw} aria-label="Assigned to">
+        <option value="">Anyone</option>
+        <option value="me">Assigned to me</option>
+        {users.map((u) => (
+          <option key={u.id} value={u.id}>{u.name}</option>
+        ))}
+      </FilterSelect>
+      <FilterSelect name="source" defaultValue={source} aria-label="Source">
+        <option value="">All sources</option>
+        {ENQUIRY_SOURCES.map((s) => (
+          <option key={s} value={s}>{ENQUIRY_SOURCE_LABELS[s]}</option>
+        ))}
+      </FilterSelect>
+      <Button type="submit" variant="secondary">Filter</Button>
+      {hasFilter && <ButtonLink href={view === "board" ? "/enquiries?view=board" : "/enquiries"} variant="ghost">Clear</ButtonLink>}
+      <ResultCount>{count} enquir{count === 1 ? "y" : "ies"}</ResultCount>
+    </FilterBar>
   );
 }

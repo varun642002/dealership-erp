@@ -48,6 +48,8 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title="New purchase order"
+        backHref="/procurement/orders"
+        backLabel="Purchase orders"
         description={wanted ? `Pre-filled from a reorder recommendation for ${wanted.name}. Review the quantity and cost before saving.` : "Choose a supplier and the items to order."}
       />
       <PoForm suppliers={suppliers} products={products} initial={initial} />

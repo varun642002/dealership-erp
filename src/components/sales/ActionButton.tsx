@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui";
+import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 
 type AnyAction = (prev: unknown, formData: FormData) => Promise<ActionResult<unknown>>;
@@ -27,8 +27,8 @@ export function ActionButton({
   fields: Record<string, string | number>;
   label: React.ReactNode;
   pendingText?: string;
-  variant?: "primary" | "secondary" | "danger" | "ghost";
-  size?: "sm" | "md";
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   confirm?: string;
   redirectBase?: string;
   className?: string;
@@ -58,7 +58,7 @@ export function ActionButton({
         {pending ? pendingText : label}
       </Button>
       {state && !state.ok && state.error && (
-        <p role="alert" className="mt-1 max-w-xs text-xs text-red-600">
+        <p role="alert" className="mt-1 max-w-xs text-label text-danger-ink">
           {state.error}
         </p>
       )}

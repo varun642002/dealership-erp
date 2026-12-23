@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import { Button, FormField, Input, Select, SubmitButton, Textarea } from "@/components/ui";
+import { Alert, Button, FormField, Input, Select, SubmitButton, Textarea } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 import { STATUS_LABELS, type JobStatus } from "@/lib/service/constants";
 import {
@@ -19,19 +19,15 @@ type State = ActionResult<unknown> | null;
 function Msg({ state }: { state: State }) {
   if (!state) return null;
   if (!state.ok && state.error) {
-    return (
-      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-        {state.error}
-      </p>
-    );
+    return <Alert tone="danger">{state.error}</Alert>;
   }
-  if (state.ok) return <p className="text-xs text-brand-700">Saved.</p>;
+  if (state.ok) return <p className="text-small font-medium text-success-ink">Saved.</p>;
   return null;
 }
 
 export function StatusForm({ jobId, next }: { jobId: number; next: JobStatus[] }) {
   const [state, action] = useActionState<State, FormData>(changeStatusAction, null);
-  if (next.length === 0) return <p className="text-sm text-stone-500">No further status changes.</p>;
+  if (next.length === 0) return <p className="text-body text-muted">This job is closed. No further status changes.</p>;
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="id" value={jobId} />
@@ -71,8 +67,8 @@ export function LabourForm({ jobId, labour }: { jobId: number; labour: number })
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="id" value={jobId} />
-      <FormField label="Labour charges (INR)" htmlFor="labour" error={state?.fieldErrors?.labour}>
-        <Input id="labour" name="labour" type="number" min={0} step="0.01" defaultValue={labour / 100} required />
+      <FormField label="Labour charges" htmlFor="labour" error={state?.fieldErrors?.labour}>
+        <Input id="labour" name="labour" type="number" inputMode="decimal" min={0} step="0.01" defaultValue={labour / 100} required prefix="₹" />
       </FormField>
       <div className="flex items-center gap-3">
         <SubmitButton variant="secondary">Save labour</SubmitButton>
@@ -164,11 +160,11 @@ export function RemovePartButton({ jobId, partId }: { jobId: number; partId: num
     <form action={action} className="inline">
       <input type="hidden" name="jobId" value={jobId} />
       <input type="hidden" name="partId" value={partId} />
-      <SubmitButton variant="ghost" pendingText="..." className="!px-2 !py-1 text-xs text-red-700">
+      <SubmitButton variant="ghost" size="sm" pendingText="Removing..." className="text-danger-ink hover:bg-danger-soft">
         Remove
       </SubmitButton>
       {state && !state.ok && state.error && (
-        <span role="alert" className="ml-2 text-xs text-red-600">
+        <span role="alert" className="ml-2 text-label text-danger-ink">
           {state.error}
         </span>
       )}

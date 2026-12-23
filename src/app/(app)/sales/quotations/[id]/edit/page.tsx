@@ -21,7 +21,7 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
   const data = getEditorData(db);
   return (
     <>
-      <PageHeader title={`Edit ${q.no}`} description="Only draft quotations can be edited." />
+      <PageHeader backHref={`/sales/quotations/${q.id}`} backLabel={q.no} title={`Edit ${q.no}`} description="Only draft quotations can be edited." />
       <DocEditor
         mode="quotation"
         {...data}

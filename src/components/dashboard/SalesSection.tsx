@@ -1,3 +1,4 @@
+import { CalendarDays, IndianRupee, Package, Tractor } from "lucide-react";
 import { BarChart } from "@/components/forecasting/BarChart";
 import { LineChart } from "@/components/forecasting/LineChart";
 import { Card, CardBody, CardHeader, EmptyRow, StatCard, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
@@ -9,7 +10,7 @@ import { todayISO } from "@/lib/dates";
 import { formatNumber } from "@/lib/money";
 import { salesByCategory, salesByMonth, salesByProduct } from "@/lib/reports/sales";
 import { HBarList } from "./HBarList";
-import { Delta, SectionTitle } from "./Section";
+import { SectionTitle } from "./Section";
 
 export async function SalesSection() {
   await yieldNow();
@@ -29,13 +30,13 @@ export async function SalesSection() {
   const prev = months[months.length - 2];
 
   return (
-    <section className="mb-10">
+    <section className="mb-12">
       <SectionTitle id="sales" title="Sales" description="Last 12 months, invoice totals including GST (cancelled invoices excluded)." />
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Sales, 12 months" value={compactINR(total)} hint={`${formatNumber(months.reduce((a, m) => a + m.invoices, 0))} invoices`} />
-        <StatCard label="Units sold" value={formatNumber(units)} hint="machines and spare parts" />
-        <StatCard label="This month" value={compactINR(last?.revenue ?? 0)} hint={<Delta pct={pctChange(last?.revenue ?? 0, prev?.revenue ?? 0)} />} />
-        <StatCard label="Top machine" value={<span className="block truncate text-lg">{machinery[0]?.name ?? "-"}</span>} hint={machinery[0] ? `${machinery[0].units} units sold` : undefined} />
+        <StatCard icon={<IndianRupee />} label="Sales, 12 months" value={compactINR(total)} hint={`${formatNumber(months.reduce((a, m) => a + m.invoices, 0))} invoices`} />
+        <StatCard icon={<Package />} iconTone="info" label="Units sold" value={formatNumber(units)} hint="machines and spare parts" />
+        <StatCard icon={<CalendarDays />} iconTone="warning" label="This month" value={compactINR(last?.revenue ?? 0)} delta={pctChange(last?.revenue ?? 0, prev?.revenue ?? 0)} hint="vs last month" />
+        <StatCard icon={<Tractor />} iconTone="earth" label="Top machine" value={<span className="block truncate text-[18px] leading-8">{machinery[0]?.name ?? "-"}</span>} hint={machinery[0] ? `${machinery[0].units} units sold` : undefined} />
       </div>
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <Card>
@@ -51,8 +52,8 @@ export async function SalesSection() {
               ariaLabel="Sales trend with 3-month moving average"
               labels={labels}
               series={[
-                { name: "Monthly sales", color: "#478a38", values: revenue.map(toLakh), markers: true },
-                { name: "3-month average", color: "#d97706", values: avg.map(toLakh), dashed: true },
+                { name: "Monthly sales", color: "#127a4b", values: revenue.map(toLakh), markers: true },
+                { name: "3-month average", color: "#d9930d", values: avg.map(toLakh), dashed: true },
               ]}
             />
           </CardBody>

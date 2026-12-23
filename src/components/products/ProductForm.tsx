@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Button, FormField, Input, Select } from "@/components/ui";
+import { Button, ButtonLink, Card, FormField, Input, Select } from "@/components/ui";
 import { createProductAction, updateProductAction } from "@/app/(app)/products/actions";
 import { ActionForm } from "@/components/inventory/ActionForm";
+import { FormActions } from "@/components/inventory/FormActions";
 import { FormError } from "@/components/inventory/FormMessage";
 
 export type CategoryOption = { id: number; name: string; kind: "machine" | "part" };
@@ -33,11 +34,19 @@ export type ProductFormValues = {
 
 const rupees = (paise: number) => String(paise / 100);
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, description, card, children }: { title: string; description: string; card: boolean; children: React.ReactNode }) {
+  const grid = <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
+  if (card) {
+    return (
+      <Card title={title} description={description}>
+        {grid}
+      </Card>
+    );
+  }
   return (
-    <fieldset className="space-y-4">
-      <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">{title}</legend>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    <fieldset className="space-y-3">
+      <legend className="text-section text-ink">{title}</legend>
+      {grid}
     </fieldset>
   );
 }
@@ -57,11 +66,12 @@ export function ProductForm({
   const editing = !!product;
   const machines = categories.filter((c) => c.kind === "machine");
   const parts = categories.filter((c) => c.kind === "part");
+  const card = !onDone;
 
   return (
     <ActionForm
       action={editing ? updateProductAction : createProductAction}
-      className="space-y-6"
+      className={card ? "space-y-5" : "space-y-6"}
       onSuccess={(s) => {
         if (editing) onDone?.();
         else router.push(`/products/${(s.data as { id: number }).id}`);
@@ -70,7 +80,7 @@ export function ProductForm({
       {({ state, pending, fe }) => (
         <>
           {editing && <input type="hidden" name="id" value={product.id} />}
-          <Section title="Identity">
+          <Section title="Identity" description="What the product is and who supplies it." card={card}>
             <FormField label="SKU / product code" htmlFor="p-sku" error={fe?.sku}>
               <Input id="p-sku" name="sku" required maxLength={40} defaultValue={product?.sku} invalid={!!fe?.sku} />
             </FormField>
@@ -108,59 +118,59 @@ export function ProductForm({
             <FormField label="Model" htmlFor="p-model" error={fe?.model}>
               <Input id="p-model" name="model" maxLength={60} defaultValue={product?.model ?? ""} />
             </FormField>
-            <FormField label="Horsepower (HP)" htmlFor="p-hp" error={fe?.hp} hint="Tractors and tillers only.">
-              <Input id="p-hp" name="hp" type="number" min={0} step="0.1" defaultValue={product?.hp ?? ""} invalid={!!fe?.hp} />
+            <FormField label="Horsepower" htmlFor="p-hp" error={fe?.hp} hint="Tractors and tillers only.">
+              <Input id="p-hp" name="hp" type="number" min={0} step="0.1" suffix="HP" defaultValue={product?.hp ?? ""} invalid={!!fe?.hp} />
             </FormField>
             <FormField label="Capacity / size" htmlFor="p-cap" error={fe?.capacity} hint="e.g. 47 HP, 6 ft, 400 L, 5 L can">
               <Input id="p-cap" name="capacity" maxLength={60} defaultValue={product?.capacity ?? ""} />
             </FormField>
           </Section>
 
-          <Section title="Pricing and tax">
-            <FormField label="Purchase price (INR)" htmlFor="p-cost" error={fe?.purchasePrice} hint="Cost from the supplier, excluding GST. Hidden from sales staff.">
-              <Input id="p-cost" name="purchasePrice" inputMode="decimal" required defaultValue={product ? rupees(product.purchase_price) : ""} invalid={!!fe?.purchasePrice} />
+          <Section title="Pricing and tax" description="Prices are entered without GST." card={card}>
+            <FormField label="Purchase price" htmlFor="p-cost" error={fe?.purchasePrice} hint="Cost from the supplier, excluding GST. Hidden from sales staff.">
+              <Input id="p-cost" name="purchasePrice" inputMode="decimal" prefix="₹" required defaultValue={product ? rupees(product.purchase_price) : ""} invalid={!!fe?.purchasePrice} />
             </FormField>
-            <FormField label="Selling price (INR)" htmlFor="p-price" error={fe?.basePrice} hint="List price excluding GST.">
-              <Input id="p-price" name="basePrice" inputMode="decimal" required defaultValue={product ? rupees(product.base_price) : ""} invalid={!!fe?.basePrice} />
+            <FormField label="Selling price" htmlFor="p-price" error={fe?.basePrice} hint="List price excluding GST.">
+              <Input id="p-price" name="basePrice" inputMode="decimal" prefix="₹" required defaultValue={product ? rupees(product.base_price) : ""} invalid={!!fe?.basePrice} />
             </FormField>
-            <FormField label="GST rate (%)" htmlFor="p-gst" error={fe?.gstRate}>
-              <Input id="p-gst" name="gstRate" type="number" min={0} max={100} step="0.01" required defaultValue={product?.gst_rate ?? 18} invalid={!!fe?.gstRate} />
+            <FormField label="GST rate" htmlFor="p-gst" error={fe?.gstRate}>
+              <Input id="p-gst" name="gstRate" type="number" min={0} max={100} step="0.01" suffix="%" required defaultValue={product?.gst_rate ?? 18} invalid={!!fe?.gstRate} />
             </FormField>
             <FormField label="HSN code" htmlFor="p-hsn" error={fe?.hsn}>
               <Input id="p-hsn" name="hsn" maxLength={12} defaultValue={product?.hsn ?? ""} />
             </FormField>
-            <FormField label="Warranty (months)" htmlFor="p-war" error={fe?.warrantyMonths}>
-              <Input id="p-war" name="warrantyMonths" type="number" min={0} step={1} required defaultValue={product?.warranty_months ?? 0} invalid={!!fe?.warrantyMonths} />
+            <FormField label="Warranty" htmlFor="p-war" error={fe?.warrantyMonths}>
+              <Input id="p-war" name="warrantyMonths" type="number" min={0} step={1} suffix="months" required defaultValue={product?.warranty_months ?? 0} invalid={!!fe?.warrantyMonths} />
             </FormField>
           </Section>
 
-          <Section title="Stock control">
+          <Section title="Stock control" description="Thresholds that drive low-stock alerts and reorders." card={card}>
             <FormField label="Reorder level" htmlFor="p-reorder" error={fe?.reorderLevel} hint="Flag as low stock at or below this quantity.">
-              <Input id="p-reorder" name="reorderLevel" type="number" min={0} step={1} required defaultValue={product?.reorder_level ?? 0} invalid={!!fe?.reorderLevel} />
+              <Input id="p-reorder" name="reorderLevel" type="number" min={0} step={1} suffix="units" required defaultValue={product?.reorder_level ?? 0} invalid={!!fe?.reorderLevel} />
             </FormField>
             <FormField label="Safety stock" htmlFor="p-safety" error={fe?.safetyStock} hint="Critical at or below this quantity.">
-              <Input id="p-safety" name="safetyStock" type="number" min={0} step={1} required defaultValue={product?.safety_stock ?? 0} invalid={!!fe?.safetyStock} />
+              <Input id="p-safety" name="safetyStock" type="number" min={0} step={1} suffix="units" required defaultValue={product?.safety_stock ?? 0} invalid={!!fe?.safetyStock} />
             </FormField>
-            <FormField label="Supplier lead time (days)" htmlFor="p-lead" error={fe?.leadTimeDays}>
-              <Input id="p-lead" name="leadTimeDays" type="number" min={0} step={1} required defaultValue={product?.lead_time_days ?? 14} invalid={!!fe?.leadTimeDays} />
+            <FormField label="Supplier lead time" htmlFor="p-lead" error={fe?.leadTimeDays}>
+              <Input id="p-lead" name="leadTimeDays" type="number" min={0} step={1} suffix="days" required defaultValue={product?.lead_time_days ?? 14} invalid={!!fe?.leadTimeDays} />
             </FormField>
             {editing ? (
-              <div className="space-y-2 self-end pb-2">
-                <p className="text-xs text-stone-500">
+              <div className="space-y-2.5 self-end pb-1">
+                <p className="text-small text-muted">
                   {product.serialized ? "Serialized machine: stock follows the registered units." : "Quantity-tracked item: change stock from Inventory > Adjustments."}
                 </p>
-                <label className="flex items-center gap-2 text-sm text-stone-700">
-                  <input type="checkbox" name="active" defaultChecked={!!product.active} className="h-4 w-4 rounded border-stone-300" />
+                <label className="flex items-center gap-2 text-body text-ink">
+                  <input type="checkbox" name="active" defaultChecked={!!product.active} className="size-4 rounded border-line-strong accent-brand-600" />
                   Active (available for quotations and invoices)
                 </label>
               </div>
             ) : (
               <>
                 <FormField label="Opening stock" htmlFor="p-open" error={fe?.openingStock} hint="Ignored for serialized machines, which are counted by adding units.">
-                  <Input id="p-open" name="openingStock" type="number" min={0} step={1} defaultValue={0} invalid={!!fe?.openingStock} />
+                  <Input id="p-open" name="openingStock" type="number" min={0} step={1} suffix="units" defaultValue={0} invalid={!!fe?.openingStock} />
                 </FormField>
-                <label className="flex items-center gap-2 self-end pb-2 text-sm text-stone-700 sm:col-span-2">
-                  <input type="checkbox" name="serialized" className="h-4 w-4 rounded border-stone-300" />
+                <label className="flex items-center gap-2 text-body text-ink sm:col-span-2">
+                  <input type="checkbox" name="serialized" className="size-4 rounded border-line-strong accent-brand-600" />
                   Serialized machine (each unit has its own chassis and engine number)
                 </label>
               </>
@@ -168,16 +178,20 @@ export function ProductForm({
           </Section>
 
           <FormError state={state} />
-          <div className="flex justify-end gap-2">
-            {onDone && (
+          <FormActions variant={card ? "page" : "modal"}>
+            {onDone ? (
               <Button variant="secondary" onClick={onDone}>
                 Cancel
               </Button>
+            ) : (
+              <ButtonLink href="/products" variant="secondary">
+                Cancel
+              </ButtonLink>
             )}
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" loading={pending}>
               {pending ? "Saving..." : editing ? "Save changes" : "Create product"}
             </Button>
-          </div>
+          </FormActions>
         </>
       )}
     </ActionForm>

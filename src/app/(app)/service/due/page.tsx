@@ -1,8 +1,8 @@
-import Link from "next/link";
-import { Badge, ButtonLink, Card, EmptyRow, Input, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
-import { buttonClass } from "@/components/ui/Button";
+import { Wrench } from "lucide-react";
+import {
+  Avatar, Badge, Button, ButtonLink, EmptyRow, FilterBar, FilterChip, PageHeader, ResultCount, SearchInput, Table, TableCard, TBody, TD, TH, THead, TR,
+} from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
-import { cn } from "@/lib/cn";
 import { getDb } from "@/lib/db";
 import { formatDate } from "@/lib/dates";
 import { can } from "@/lib/permissions";
@@ -34,6 +34,7 @@ export default async function ServiceDuePage({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader
+        breadcrumbs={[{ label: "Service", href: "/service/jobs" }, { label: "Service due" }]}
         title="Service due"
         description={`Machines due for periodic service: ${Math.round(SERVICE_INTERVAL_DAYS / 30)} months after delivery or the last completed service.`}
         actions={
@@ -42,48 +43,59 @@ export default async function ServiceDuePage({ searchParams }: { searchParams: P
           </ButtonLink>
         }
       />
-      <div className="mb-4 flex flex-wrap gap-2">
+      <nav aria-label="Scope" className="mb-4 flex flex-wrap gap-2">
         {SCOPES.map(([key, label]) => (
-          <Link
-            key={key}
-            href={href(key)}
-            className={cn(
-              "rounded-full border px-3 py-1.5 text-sm font-medium",
-              scope === key ? "border-brand-600 bg-brand-600 text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50",
-            )}
-          >
+          <FilterChip key={key} href={href(key)} active={scope === key}>
             {label}
-          </Link>
+          </FilterChip>
         ))}
-      </div>
-      <Card className="mb-4 p-4">
-        <form action="/service/due" className="flex gap-2">
-          <input type="hidden" name="scope" value={scope} />
-          <Input name="q" defaultValue={q} placeholder="Search customer, phone, machine, chassis no." aria-label="Search" />
-          <button type="submit" className={buttonClass("primary")}>
-            Search
-          </button>
-        </form>
-      </Card>
-      <Card>
-        <Table>
+      </nav>
+      <TableCard
+        toolbar={
+          <FilterBar action="/service/due">
+            <input type="hidden" name="scope" value={scope} />
+            <SearchInput name="q" defaultValue={q} placeholder="Search customer, phone, machine, chassis no." aria-label="Search" />
+            <Button type="submit" variant="secondary">
+              Search
+            </Button>
+            {q && (
+              <ButtonLink href={href(scope)} variant="ghost">
+                Clear
+              </ButtonLink>
+            )}
+            <ResultCount>
+              {rows.length} machine{rows.length === 1 ? "" : "s"}
+            </ResultCount>
+          </FilterBar>
+        }
+      >
+        <Table stickyHeader>
           <THead>
             <TR>
               <TH>Customer</TH>
               <TH>Phone</TH>
               <TH>Machine</TH>
-              <TH>Last</TH>
+              <TH>Last service or delivery</TH>
               <TH>Next service due</TH>
-              {manage && <TH className="text-right" />}
+              {manage && <TH numeric />}
             </TR>
           </THead>
           <TBody>
-            {rows.length === 0 && <EmptyRow cols={manage ? 6 : 5}>No machines are due for service.</EmptyRow>}
+            {rows.length === 0 && (
+              <EmptyRow cols={manage ? 6 : 5} icon={<Wrench />} title="No machines are due for service">
+                {scope === "overdue" ? "Nothing is overdue right now. Check the next 30 days to plan ahead." : "No machines match this view."}
+              </EmptyRow>
+            )}
             {rows.map((r) => (
               <TR key={r.machine_unit_id}>
                 <TD>
-                  <div className="font-medium text-stone-900">{r.customer_name}</div>
-                  {r.village && <div className="text-xs text-stone-500">{r.village}</div>}
+                  <div className="flex items-center gap-2.5">
+                    <Avatar name={r.customer_name} size="sm" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-ink">{r.customer_name}</div>
+                      {r.village && <div className="text-small text-muted">{r.village}</div>}
+                    </div>
+                  </div>
                 </TD>
                 <TD className="whitespace-nowrap">
                   <a href={`tel:${r.customer_phone}`} className="text-brand-700 hover:underline">
@@ -91,32 +103,37 @@ export default async function ServiceDuePage({ searchParams }: { searchParams: P
                   </a>
                 </TD>
                 <TD>
-                  <div className="text-stone-800">{r.product_name}</div>
-                  <div className="text-xs text-stone-500">Chassis {r.chassis_no}</div>
+                  <div className="text-ink">{r.product_name}</div>
+                  <div className="text-small text-muted">Chassis {r.chassis_no}</div>
                 </TD>
                 <TD className="whitespace-nowrap text-stone-600">
                   {formatDate(r.last_date)}
-                  <span className="ml-1 text-xs text-stone-400">({r.last_kind === "service" ? "service" : "delivery"})</span>
+                  <span className="ml-1 text-small text-faint">({r.last_kind === "service" ? "service" : "delivery"})</span>
                 </TD>
                 <TD className="whitespace-nowrap">
-                  {formatDate(r.due_date)}{" "}
-                  {r.days_overdue > 0 ? <Badge tone="red">{r.days_overdue} days overdue</Badge> : <Badge tone="amber">in {-r.days_overdue} days</Badge>}
+                  <span className="mr-2 tabular-nums">{formatDate(r.due_date)}</span>
+                  <DueChip daysOverdue={r.days_overdue} />
                 </TD>
                 {manage && (
-                  <TD className="text-right">
-                    <Link
-                      href={`/service/jobs/new?customer=${r.customer_id}&unit=${r.machine_unit_id}`}
-                      className={buttonClass("secondary", "sm")}
-                    >
+                  <TD numeric>
+                    <ButtonLink href={`/service/jobs/new?customer=${r.customer_id}&unit=${r.machine_unit_id}`} variant="secondary" size="sm">
                       Create job card
-                    </Link>
+                    </ButtonLink>
                   </TD>
                 )}
               </TR>
             ))}
           </TBody>
         </Table>
-      </Card>
+      </TableCard>
     </>
   );
+}
+
+/** Red when overdue, amber inside the next 30 days, green beyond that. */
+function DueChip({ daysOverdue }: { daysOverdue: number }) {
+  if (daysOverdue > 0) return <Badge tone="danger">{daysOverdue} day{daysOverdue === 1 ? "" : "s"} overdue</Badge>;
+  const left = -daysOverdue;
+  if (left <= 30) return <Badge tone="warning">{left === 0 ? "Due today" : `in ${left} day${left === 1 ? "" : "s"}`}</Badge>;
+  return <Badge tone="success">in {left} days</Badge>;
 }

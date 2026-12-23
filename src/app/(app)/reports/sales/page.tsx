@@ -1,9 +1,10 @@
-import { RangeFilter, ReportTable } from "@/components/dashboard/ReportParts";
+import { BadgePercent, BarChart3, IndianRupee, Package, Wallet } from "lucide-react";
 import { BarChart } from "@/components/forecasting/BarChart";
-import { Card, CardBody, CardHeader, PageHeader, StatCard } from "@/components/ui";
+import { KpiGrid, ReportActions, ReportTable, ReportToolbar } from "@/components/reports/ReportParts";
+import { Card, EmptyState, PageHeader, StatCard } from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
 import { compactINR, toLakh } from "@/lib/dashboard/format";
-import { monthShortLabel, parseRange } from "@/lib/dashboard/range";
+import { monthShortLabel, parseRange, rangeQuery } from "@/lib/dashboard/range";
 import { getDb } from "@/lib/db";
 import { formatINR, formatNumber } from "@/lib/money";
 import {
@@ -40,24 +41,30 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHeader title="Sales report" description="Invoiced sales (GST-inclusive, cancelled invoices excluded) for the selected period." />
-      <RangeFilter id="sr" range={range} exportBase="/reports/sales/export" />
+      <PageHeader
+        title="Sales report"
+        description="Invoiced sales (GST-inclusive, cancelled invoices excluded) for the selected period."
+        icon={<BarChart3 />}
+        actions={<ReportActions exportHref={`/reports/sales/export?${rangeQuery(range)}`} />}
+      />
+      <ReportToolbar id="sr" range={range} basePath="/reports/sales" />
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Total sales" value={compactINR(sum.total)} hint={`${formatNumber(sum.invoices)} invoices, avg ${compactINR(sum.avgInvoice)}`} />
-        <StatCard label="Units sold" value={formatNumber(sum.units)} />
-        <StatCard label="Collected" value={compactINR(sum.collected)} hint={`${compactINR(sum.outstanding)} outstanding`} />
-        <StatCard label="Subsidy claimed" value={compactINR(sum.subsidy)} hint={`${compactINR(sum.loan)} financed by loans`} />
-      </div>
+      <KpiGrid>
+        <StatCard icon={<IndianRupee />} label="Total sales" value={compactINR(sum.total)} hint={`${formatNumber(sum.invoices)} invoices, avg ${compactINR(sum.avgInvoice)}`} />
+        <StatCard icon={<Package />} iconTone="info" label="Units sold" value={formatNumber(sum.units)} />
+        <StatCard icon={<Wallet />} iconTone="earth" label="Collected" value={compactINR(sum.collected)} hint={`${compactINR(sum.outstanding)} outstanding`} />
+        <StatCard icon={<BadgePercent />} iconTone="warning" label="Subsidy claimed" value={compactINR(sum.subsidy)} hint={`${compactINR(sum.loan)} financed by loans`} />
+      </KpiGrid>
 
-      <Card className="mb-6">
-        <CardHeader title="Sales by month (Rs lakh)" />
-        <CardBody>
+      <Card className="mb-5 print:break-inside-avoid" title="Sales by month" description="Rupees in lakh, GST-inclusive.">
+        {months.length === 0 ? (
+          <EmptyState compact title="No sales in this period" description="Try a wider date range." />
+        ) : (
           <BarChart ariaLabel="Sales by month in lakh rupees" bars={months.map((m) => ({ label: monthShortLabel(m.month), value: toLakh(m.revenue), title: `${monthShortLabel(m.month)}: ${formatINR(m.revenue)}` }))} />
-        </CardBody>
+        )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <ReportTable
           title="By month"
           cols={[{ header: "Month" }, { header: "Invoices", right: true }, { header: "Units", right: true }, { header: "Sales (incl. GST)", right: true }]}
@@ -82,7 +89,7 @@ export default async function SalesReportPage({ searchParams }: { searchParams: 
       </div>
 
       <ReportTable
-        className="mt-6"
+        className="mt-5"
         title="By product"
         cols={[{ header: "SKU" }, { header: "Product" }, { header: "Category" }, { header: "Units", right: true }, { header: "Sales (incl. GST)", right: true }]}
         rows={products.map((p) => [p.sku, p.name, p.category, formatNumber(p.units), formatINR(p.revenue)])}

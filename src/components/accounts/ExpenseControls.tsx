@@ -1,10 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Plus } from "lucide-react";
-import { Button, FormField, Input, Modal, Select, SubmitButton, Textarea } from "@/components/ui";
+import { Plus, Trash2 } from "lucide-react";
+import { Button, FormField, Input, Select, SlideOver, SubmitButton, Textarea } from "@/components/ui";
 import { addExpense, removeExpense } from "@/app/(app)/accounts/actions";
-import { FormError, useOnSuccess, type ActionState } from "@/components/procurement/shared";
+import { DialogActions, FormError, useOnSuccess, type ActionState } from "@/components/procurement/shared";
 
 function ExpenseForm({ categories, today, onClose }: { categories: string[]; today: string; onClose: () => void }) {
   const [state, action] = useActionState<ActionState, FormData>(addExpense, null);
@@ -12,11 +12,14 @@ function ExpenseForm({ categories, today, onClose }: { categories: string[]; tod
   const fe = state?.fieldErrors;
   return (
     <form action={action} className="space-y-4">
+      <FormField label="Amount" htmlFor="ex-amt" error={fe?.amount} required>
+        <Input id="ex-amt" name="amount" type="number" min="0.01" step="0.01" prefix="₹" inputClassName="tnum" required invalid={!!fe?.amount} placeholder="0.00" />
+      </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Date" htmlFor="ex-date" error={fe?.date}>
+        <FormField label="Date" htmlFor="ex-date" error={fe?.date} required>
           <Input id="ex-date" name="date" type="date" defaultValue={today} max={today} required />
         </FormField>
-        <FormField label="Category" htmlFor="ex-cat" error={fe?.category}>
+        <FormField label="Category" htmlFor="ex-cat" error={fe?.category} required>
           <Select id="ex-cat" name="category" defaultValue={categories[0]}>
             {categories.map((c) => (
               <option key={c} value={c}>
@@ -26,29 +29,24 @@ function ExpenseForm({ categories, today, onClose }: { categories: string[]; tod
           </Select>
         </FormField>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Amount (Rs.)" htmlFor="ex-amt" error={fe?.amount}>
-          <Input id="ex-amt" name="amount" type="number" min="0.01" step="0.01" required invalid={!!fe?.amount} />
-        </FormField>
-        <FormField label="Paid by" htmlFor="ex-mode" error={fe?.mode}>
-          <Select id="ex-mode" name="mode" defaultValue="cash">
-            <option value="cash">Cash</option>
-            <option value="upi">UPI</option>
-            <option value="bank">Bank transfer</option>
-            <option value="cheque">Cheque</option>
-          </Select>
-        </FormField>
-      </div>
-      <FormField label="Note" htmlFor="ex-note" error={fe?.note}>
-        <Textarea id="ex-note" name="note" rows={2} maxLength={300} placeholder="What was this for?" />
+      <FormField label="Paid by" htmlFor="ex-mode" error={fe?.mode}>
+        <Select id="ex-mode" name="mode" defaultValue="cash">
+          <option value="cash">Cash</option>
+          <option value="upi">UPI</option>
+          <option value="bank">Bank transfer</option>
+          <option value="cheque">Cheque</option>
+        </Select>
+      </FormField>
+      <FormField label="Note" htmlFor="ex-note" error={fe?.note} optional>
+        <Textarea id="ex-note" name="note" rows={3} maxLength={300} placeholder="What was this for?" />
       </FormField>
       <FormError state={state} />
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>
+      <DialogActions>
+        <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <SubmitButton>Add expense</SubmitButton>
-      </div>
+      </DialogActions>
     </form>
   );
 }
@@ -60,9 +58,9 @@ export function AddExpenseButton({ categories, today }: { categories: string[]; 
       <Button onClick={() => setOpen(true)}>
         <Plus size={16} /> Add expense
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Add expense">
+      <SlideOver open={open} onClose={() => setOpen(false)} title="Add expense" description="Record a running cost paid out of the dealership.">
         <ExpenseForm categories={categories} today={today} onClose={() => setOpen(false)} />
-      </Modal>
+      </SlideOver>
     </>
   );
 }
@@ -78,11 +76,11 @@ export function DeleteExpenseButton({ id, label }: { id: number; label: string }
       }}
     >
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" variant="ghost" size="sm" disabled={pending}>
-        Delete
+      <Button type="submit" variant="ghost" size="sm" iconOnly aria-label={`Delete expense ${label}`} title="Delete" disabled={pending} className="text-muted hover:text-danger-ink">
+        <Trash2 size={15} />
       </Button>
       {state && !state.ok && state.error && (
-        <span role="alert" className="ml-2 text-xs text-red-600">
+        <span role="alert" className="ml-2 text-small text-danger-ink">
           {state.error}
         </span>
       )}

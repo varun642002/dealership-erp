@@ -1,3 +1,4 @@
+import { CalendarClock, CheckCircle2, Settings, Wrench } from "lucide-react";
 import Link from "next/link";
 import { BarChart } from "@/components/forecasting/BarChart";
 import { Card, CardBody, CardHeader, EmptyRow, StatCard, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
@@ -29,7 +30,7 @@ export async function ServiceSection({ role }: { role: Role }) {
   const revenue = can(role, "reports.service") ? getServiceRevenueByMonth(db, 12) : null;
 
   return (
-    <section className="mb-10">
+    <section className="mb-12">
       <SectionTitle
         id="service"
         title="Service"
@@ -43,10 +44,10 @@ export async function ServiceSection({ role }: { role: Role }) {
         }
       />
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Open job cards" value={open} hint={byStatus.map((s) => `${s.n} ${STATUS_LABELS[s.status as JobStatus]?.toLowerCase() ?? s.status}`).join(", ") || "none open"} />
-        <StatCard label="Completed this month" value={done} hint="completed or delivered" />
-        <StatCard label="Pending services" value={overdue + soon} hint={`${overdue} overdue, ${soon} due within 30 days`} />
-        <StatCard label="Parts used, 90 days" value={formatNumber(parts.reduce((s, p) => s + p.qty, 0))} hint={`${parts.length} part${parts.length === 1 ? "" : "s"} listed`} />
+        <StatCard icon={<Wrench />} iconTone="earth" label="Open job cards" value={open} hint={byStatus.map((s) => `${s.n} ${STATUS_LABELS[s.status as JobStatus]?.toLowerCase() ?? s.status}`).join(", ") || "none open"} />
+        <StatCard icon={<CheckCircle2 />} label="Completed this month" value={done} hint="completed or delivered" />
+        <StatCard icon={<CalendarClock />} iconTone="warning" label="Pending services" value={overdue + soon} hint={`${overdue} overdue, ${soon} due within 30 days`} />
+        <StatCard icon={<Settings />} iconTone="info" label="Parts used, 90 days" value={formatNumber(parts.reduce((s, p) => s + p.qty, 0))} hint={`${parts.length} part${parts.length === 1 ? "" : "s"} listed`} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

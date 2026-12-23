@@ -3,6 +3,7 @@
 import { Button, FormField, Input, Select } from "@/components/ui";
 import { adjustStockAction, recordReturnAction, transferStockAction } from "@/app/(app)/inventory/actions";
 import { ActionForm } from "./ActionForm";
+import { FormActions } from "./FormActions";
 import { FormError, FormSuccess } from "./FormMessage";
 
 export type ProductChoice = { id: number; sku: string; name: string; stock_qty: number };
@@ -30,7 +31,7 @@ export function AdjustmentForm({ products, defaultProductId }: { products: Produ
       {({ state, pending, fe }) => (
         <>
           <ProductSelect products={products} id="adj-product" error={fe?.productId} defaultValue={defaultProductId} />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <FormField label="Adjustment" htmlFor="adj-dir" error={fe?.direction}>
               <Select id="adj-dir" name="direction" defaultValue="decrease">
                 <option value="decrease">Decrease stock (loss, damage, count shortage)</option>
@@ -38,7 +39,7 @@ export function AdjustmentForm({ products, defaultProductId }: { products: Produ
               </Select>
             </FormField>
             <FormField label="Quantity" htmlFor="adj-qty" error={fe?.qty}>
-              <Input id="adj-qty" name="qty" type="number" min={1} step={1} required invalid={!!fe?.qty} />
+              <Input id="adj-qty" name="qty" type="number" min={1} step={1} required suffix="units" invalid={!!fe?.qty} />
             </FormField>
           </div>
           <FormField label="Reason" htmlFor="adj-reason" error={fe?.reason} hint="Recorded in the stock ledger and audit log.">
@@ -46,11 +47,11 @@ export function AdjustmentForm({ products, defaultProductId }: { products: Produ
           </FormField>
           <FormError state={state} />
           <FormSuccess state={state}>Stock adjusted.</FormSuccess>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={pending}>
+          <FormActions>
+            <Button type="submit" loading={pending}>
               {pending ? "Saving..." : "Record adjustment"}
             </Button>
-          </div>
+          </FormActions>
         </>
       )}
     </ActionForm>
@@ -63,9 +64,9 @@ export function TransferForm({ products, locations }: { products: ProductChoice[
       {({ state, pending, fe }) => (
         <>
           <ProductSelect products={products} id="trf-product" error={fe?.productId} />
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="From" htmlFor="trf-from" error={fe?.fromLocation}>
-              <Select id="trf-from" name="fromLocation" defaultValue={locations[0]}>
+              <Select id="trf-from" name="fromLocation" defaultValue={locations[0]} invalid={!!fe?.fromLocation}>
                 {locations.map((l) => (
                   <option key={l}>{l}</option>
                 ))}
@@ -79,16 +80,16 @@ export function TransferForm({ products, locations }: { products: ProductChoice[
               </Select>
             </FormField>
             <FormField label="Quantity" htmlFor="trf-qty" error={fe?.qty}>
-              <Input id="trf-qty" name="qty" type="number" min={1} step={1} required invalid={!!fe?.qty} />
+              <Input id="trf-qty" name="qty" type="number" min={1} step={1} required suffix="units" invalid={!!fe?.qty} />
             </FormField>
           </div>
           <FormError state={state} />
           <FormSuccess state={state}>Transfer recorded.</FormSuccess>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={pending}>
+          <FormActions>
+            <Button type="submit" loading={pending}>
               {pending ? "Saving..." : "Record transfer"}
             </Button>
-          </div>
+          </FormActions>
         </>
       )}
     </ActionForm>
@@ -131,7 +132,7 @@ export function ReturnLineForm({
           <div className="min-w-48 flex-1">
             <Input name="reason" required maxLength={200} placeholder="Reason for return" aria-label="Reason" invalid={!!fe?.reason} />
           </div>
-          <Button type="submit" size="sm" disabled={pending} className="mt-0.5">
+          <Button type="submit" size="md" loading={pending}>
             {pending ? "Saving..." : "Return to stock"}
           </Button>
           <div className="basis-full">

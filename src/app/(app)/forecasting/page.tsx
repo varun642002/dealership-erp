@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { History, LineChart, TrendingUp } from "lucide-react";
 import { ForecastControls } from "@/components/forecasting/ForecastControls";
 import { ForecastView, TABS, type ViewRun } from "@/components/forecasting/ForecastView";
-import { Badge, ButtonLink, Card, CardHeader, EmptyRow, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { Badge, ButtonLink, Card, CardHeader, EmptyRow, EmptyState, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
 import { formatDateTime } from "@/lib/dates";
 import { getDb } from "@/lib/db";
@@ -63,10 +64,11 @@ export default async function ForecastingPage({ searchParams }: { searchParams: 
       <PageHeader
         title="Demand forecasting"
         description="Forecast monthly unit sales per machinery category or product from invoice history. Five models are compared on held-out months and the best one is used."
+        icon={<TrendingUp />}
         actions={<ButtonLink href="/reports/forecast" variant="secondary">Category summary report</ButtonLink>}
       />
-      <Card className="mb-6">
-        <div className="p-5">
+      <Card className="z-10 mb-6 lg:sticky lg:top-[68px]">
+        <div className="p-4">
           {sel && (
             <ForecastControls
               key={`${sel.scope}:${sel.id}:${effHorizon}:${view?.runId ?? 0}`}
@@ -79,7 +81,7 @@ export default async function ForecastingPage({ searchParams }: { searchParams: 
             />
           )}
           {!canRun && (
-            <p className="mt-3 text-xs text-stone-500">Your role can view saved forecasts. Running a new forecast needs the Dealer, Administrator or Inventory role.</p>
+            <p className="mt-3 text-small text-muted">Your role can view saved forecasts. Running a new forecast needs the Dealer, Administrator or Inventory role.</p>
           )}
         </div>
       </Card>
@@ -88,40 +90,45 @@ export default async function ForecastingPage({ searchParams }: { searchParams: 
         <ForecastView run={view} preview={preview} breakdowns={breakdowns} tab={tab} tabHref={(k) => `/forecasting?${base}&tab=${k}`} />
       ) : (
         <Card>
-          <div className="p-5 text-sm text-stone-600">No saved forecast for this selection yet.{canRun ? "" : " Ask a manager or inventory user to run one."}</div>
+          <EmptyState
+            icon={<LineChart />}
+            title="No saved forecast for this selection yet"
+            description={canRun ? "Choose a category or product above and press Run forecast." : "Ask a manager or inventory user to run one."}
+          />
         </Card>
       )}
 
-      <Card className="mt-6">
-        <CardHeader title="Past forecast runs" />
+      <Card className="mt-6 overflow-hidden">
+        <CardHeader title="Past forecast runs" description="The 12 most recent runs. Open one to see its saved forecast." />
         <Table>
           <THead>
-            <TR className="hover:bg-transparent">
+            <tr>
               <TH>Run</TH>
               <TH>For</TH>
-              <TH>Horizon</TH>
+              <TH numeric>Horizon</TH>
               <TH>History to</TH>
               <TH>Best model</TH>
               <TH>Run at</TH>
               <TH>By</TH>
-            </TR>
+            </tr>
           </THead>
           <TBody>
-            {runs.length === 0 && <EmptyRow cols={7}>No forecast has been run yet.</EmptyRow>}
+            {runs.length === 0 && <EmptyRow cols={7} icon={<History />} title="No forecast has been run yet">Runs you save will be listed here.</EmptyRow>}
             {runs.map((r) => (
-              <TR key={r.id} className={view?.runId === r.id ? "bg-brand-50" : undefined}>
+              <TR key={r.id} className={view?.runId === r.id ? "bg-brand-50/70" : undefined}>
                 <TD>
                   <Link className="font-medium text-brand-700 hover:underline" href={`/forecasting?s=${r.scope_type}:${r.scope_id}&h=${r.horizon_months}&run=${r.id}`}>
                     #{r.id}
                   </Link>
                 </TD>
                 <TD>
-                  {r.scope_name ?? "(deleted)"} <Badge tone={r.scope_type === "category" ? "earth" : "blue"}>{r.scope_type}</Badge>
+                  <span className="mr-2 font-medium text-ink">{r.scope_name ?? "(deleted)"}</span>
+                  <Badge tone={r.scope_type === "category" ? "earth" : "blue"} dot={false} size="sm">{r.scope_type}</Badge>
                 </TD>
-                <TD>{r.horizon_months} mo</TD>
+                <TD numeric>{r.horizon_months} mo</TD>
                 <TD>{r.train_end_month ? monthLabel(r.train_end_month) : "-"}</TD>
                 <TD>{r.selected_model ? MODEL_LABELS[r.selected_model] : "-"}</TD>
-                <TD>{formatDateTime(r.run_at)}</TD>
+                <TD className="whitespace-nowrap">{formatDateTime(r.run_at)}</TD>
                 <TD>{r.run_by_name ?? "-"}</TD>
               </TR>
             ))}

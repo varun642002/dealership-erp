@@ -17,7 +17,7 @@ export default async function EditEnquiryPage({ params }: { params: Promise<{ id
   if (!e) notFound();
   return (
     <>
-      <PageHeader title="Edit enquiry" description={`${e.customer_name} - ${e.customer_phone}`} />
+      <PageHeader backHref={`/enquiries/${e.id}`} backLabel="Back to enquiry" title="Edit enquiry" description={`${e.customer_name} - ${e.customer_phone}`} />
       <div className="max-w-3xl">
         <EnquiryForm
           customers={[]}

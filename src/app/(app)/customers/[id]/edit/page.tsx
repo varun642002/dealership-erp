@@ -17,7 +17,7 @@ export default async function EditCustomerPage({ params }: { params: Promise<{ i
   if (!customer) notFound();
   return (
     <>
-      <PageHeader title={`Edit ${customer.name}`} description={customerCode(customer.id)} />
+      <PageHeader backHref={`/customers/${customer.id}`} backLabel="Back to customer" title={`Edit ${customer.name}`} description={customerCode(customer.id)} />
       <div className="max-w-3xl">
         <CustomerForm initial={customer} defaultState={getDealerState(db)} />
       </div>

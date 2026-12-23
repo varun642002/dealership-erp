@@ -1,8 +1,8 @@
-import Link from "next/link";
-import { Badge, ButtonLink, Card, EmptyRow, Input, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
-import { buttonClass } from "@/components/ui/Button";
+import { ShieldCheck } from "lucide-react";
+import {
+  Avatar, Badge, Button, ButtonLink, EmptyRow, FilterBar, FilterChip, PageHeader, ResultCount, SearchInput, Table, TableCard, TBody, TD, TH, THead, TR,
+} from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
-import { cn } from "@/lib/cn";
 import { getDb } from "@/lib/db";
 import { formatDate } from "@/lib/dates";
 import { listWarranties, warrantyCounts, type WarrantyState } from "@/lib/service/queries";
@@ -12,7 +12,7 @@ export const metadata = { title: "Warranty register" };
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-const STATE_TONE = { active: "green", expiring: "amber", expired: "red" } as const;
+const STATE_TONE = { active: "success", expiring: "warning", expired: "danger" } as const;
 const STATE_LABEL = { active: "Active", expiring: "Expiring in 30 days", expired: "Expired" } as const;
 
 export default async function WarrantiesPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -42,6 +42,7 @@ export default async function WarrantiesPage({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader
+        breadcrumbs={[{ label: "Service", href: "/service/jobs" }, { label: "Warranties" }]}
         title="Warranty register"
         description="Machines sold with warranty cover. Warranty claims on job cards check this register."
         actions={
@@ -50,31 +51,33 @@ export default async function WarrantiesPage({ searchParams }: { searchParams: P
           </ButtonLink>
         }
       />
-      <div className="mb-4 flex flex-wrap gap-2">
+      <nav aria-label="Warranty state" className="mb-4 flex flex-wrap gap-2">
         {tabs.map(([key, label, n]) => (
-          <Link
-            key={key || "all"}
-            href={href(key)}
-            className={cn(
-              "rounded-full border px-3 py-1.5 text-sm font-medium",
-              state === key ? "border-brand-600 bg-brand-600 text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50",
-            )}
-          >
-            {label} <span className="ml-1 text-xs opacity-80">{n}</span>
-          </Link>
+          <FilterChip key={key || "all"} href={href(key)} active={state === key} count={n}>
+            {label}
+          </FilterChip>
         ))}
-      </div>
-      <Card className="mb-4 p-4">
-        <form action="/service/warranties" className="flex gap-2">
-          {state && <input type="hidden" name="state" value={state} />}
-          <Input name="q" defaultValue={q} placeholder="Search chassis no., machine, customer, phone, invoice" aria-label="Search" />
-          <button type="submit" className={buttonClass("primary")}>
-            Search
-          </button>
-        </form>
-      </Card>
-      <Card>
-        <Table>
+      </nav>
+      <TableCard
+        toolbar={
+          <FilterBar action="/service/warranties">
+            {state && <input type="hidden" name="state" value={state} />}
+            <SearchInput name="q" defaultValue={q} placeholder="Search chassis no., machine, customer, phone, invoice" aria-label="Search" />
+            <Button type="submit" variant="secondary">
+              Search
+            </Button>
+            {q && (
+              <ButtonLink href={href(state)} variant="ghost">
+                Clear
+              </ButtonLink>
+            )}
+            <ResultCount>
+              {rows.length} warrant{rows.length === 1 ? "y" : "ies"}
+            </ResultCount>
+          </FilterBar>
+        }
+      >
+        <Table stickyHeader>
           <THead>
             <TR>
               <TH>Machine</TH>
@@ -86,35 +89,42 @@ export default async function WarrantiesPage({ searchParams }: { searchParams: P
             </TR>
           </THead>
           <TBody>
-            {rows.length === 0 && <EmptyRow cols={6}>No warranties found.</EmptyRow>}
+            {rows.length === 0 && (
+              <EmptyRow cols={6} icon={<ShieldCheck />} title="No warranties found">
+                {q || state ? "Try a different search or clear the filter." : "Warranties appear here when a machine is sold with cover."}
+              </EmptyRow>
+            )}
             {rows.map((w) => (
               <TR key={w.id}>
                 <TD>
-                  <div className="font-medium text-stone-900">{w.product_name}</div>
-                  <div className="text-xs text-stone-500">Chassis {w.chassis_no}</div>
+                  <div className="font-medium text-ink">{w.product_name}</div>
+                  <div className="text-small text-muted">Chassis {w.chassis_no}</div>
                 </TD>
                 <TD>
                   {w.customer_name ? (
-                    <>
-                      <div className="text-stone-800">{w.customer_name}</div>
-                      <div className="text-xs text-stone-500">{w.customer_phone}</div>
-                    </>
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={w.customer_name} size="sm" />
+                      <div className="min-w-0">
+                        <div className="text-ink">{w.customer_name}</div>
+                        <div className="text-small text-muted">{w.customer_phone}</div>
+                      </div>
+                    </div>
                   ) : (
-                    <span className="text-stone-400">-</span>
+                    <span className="text-faint">&mdash;</span>
                   )}
                 </TD>
-                <TD className="text-stone-600">{w.invoice_no ?? "-"}</TD>
+                <TD className="text-stone-600">{w.invoice_no ?? <span className="text-faint">&mdash;</span>}</TD>
                 <TD className="whitespace-nowrap text-stone-600">{formatDate(w.start)}</TD>
                 <TD className="whitespace-nowrap text-stone-600">{formatDate(w.end)}</TD>
-                <TD>
+                <TD className="whitespace-nowrap">
                   <Badge tone={STATE_TONE[w.state]}>{STATE_LABEL[w.state]}</Badge>
-                  {w.state !== "expired" && <span className="ml-2 text-xs text-stone-400">{w.days_left} days left</span>}
+                  {w.state !== "expired" && <span className="ml-2 text-small text-muted tabular-nums">{w.days_left} days left</span>}
                 </TD>
               </TR>
             ))}
           </TBody>
         </Table>
-      </Card>
+      </TableCard>
     </>
   );
 }

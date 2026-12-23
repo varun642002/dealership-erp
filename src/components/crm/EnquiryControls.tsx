@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { Check } from "lucide-react";
 import { Button, FormField, Input, Textarea } from "@/components/ui";
 import { addEnquiryNoteAction, changeEnquiryStatusAction } from "@/app/(app)/enquiries/actions";
 import { addFollowupAction, deleteFollowupAction, setFollowupDoneAction } from "@/app/(app)/followups/actions";
@@ -23,10 +24,10 @@ export function StatusControl({ enquiryId, status }: { enquiryId: number; status
               disabled={pending || s === status}
               aria-pressed={s === status}
               className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:cursor-default",
+                "inline-flex h-8 items-center rounded-full border px-3 text-[13px] font-medium transition-colors disabled:cursor-default",
                 s === status
                   ? "border-brand-600 bg-brand-600 text-white"
-                  : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50 disabled:opacity-60",
+                  : "border-line-strong bg-surface text-stone-700 hover:border-stone-400 hover:bg-stone-50 disabled:opacity-60",
               )}
             >
               {ENQUIRY_STATUS_LABELS[s]}
@@ -79,19 +80,44 @@ export function AddFollowupForm({ enquiryId, today }: { enquiryId: number; today
   );
 }
 
-/** Mark done / reopen (and optionally delete) one follow-up. */
-export function FollowupButtons({ id, done, allowDelete = false }: { id: number; done: boolean; allowDelete?: boolean }) {
+/** Mark done / reopen (and optionally delete) one follow-up. `check` renders a round done toggle for agenda rows. */
+export function FollowupButtons({
+  id,
+  done,
+  allowDelete = false,
+  variant = "buttons",
+}: {
+  id: number;
+  done: boolean;
+  allowDelete?: boolean;
+  variant?: "buttons" | "check";
+}) {
   const toggle = useCrmForm(setFollowupDoneAction);
   const del = useCrmForm(deleteFollowupAction);
   const err = formError(toggle.state) ?? formError(del.state);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className={cn("flex flex-wrap items-center gap-2", variant === "buttons" && "justify-end")}>
       <form onSubmit={toggle.onSubmit}>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="done" value={done ? "" : "true"} />
-        <Button type="submit" size="sm" variant={done ? "ghost" : "secondary"} disabled={toggle.pending}>
-          {done ? "Reopen" : "Mark done"}
-        </Button>
+        {variant === "check" ? (
+          <button
+            type="submit"
+            disabled={toggle.pending}
+            aria-label={done ? "Reopen follow-up" : "Mark follow-up done"}
+            title={done ? "Reopen" : "Mark done"}
+            className={cn(
+              "flex size-7 items-center justify-center rounded-full border-2 transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500/35 disabled:opacity-55",
+              done ? "border-brand-600 bg-brand-600 text-white hover:bg-brand-700" : "border-stone-300 text-transparent hover:border-brand-600 hover:text-brand-600",
+            )}
+          >
+            <Check size={15} strokeWidth={3} />
+          </button>
+        ) : (
+          <Button type="submit" size="sm" variant={done ? "ghost" : "secondary"} loading={toggle.pending}>
+            {done ? "Reopen" : "Mark done"}
+          </Button>
+        )}
       </form>
       {allowDelete && (
         <form
@@ -104,10 +130,10 @@ export function FollowupButtons({ id, done, allowDelete = false }: { id: number;
           }}
         >
           <input type="hidden" name="id" value={id} />
-          <Button type="submit" size="sm" variant="ghost" disabled={del.pending}>Delete</Button>
+          <Button type="submit" size="sm" variant="ghost" loading={del.pending}>Delete</Button>
         </form>
       )}
-      {err && <span role="alert" className="text-xs text-red-600">{err}</span>}
+      {err && <span role="alert" className="text-label text-danger-ink">{err}</span>}
     </div>
   );
 }

@@ -2,10 +2,11 @@
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
-import { Button, Card, CardBody, CardHeader, FormField, Input, Select } from "@/components/ui";
+import { Plus, Search, Trash2 } from "lucide-react";
+import { Alert, Avatar, Badge, Button, Card, FormField, Input, Select, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import type { ActionResult } from "@/lib/action";
-import { formatINR, toPaise } from "@/lib/money";
+import { amountInWords, formatINR, toPaise } from "@/lib/money";
 import { computeDoc, SALE_TYPES } from "@/lib/sales/calc";
 import type { PickCustomer, PickProduct, PickUnit } from "@/lib/sales/queries";
 import { createInvoice, saveQuotation } from "@/app/(app)/sales/actions";
@@ -46,7 +47,12 @@ type Line = {
 
 const rupees = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));
 const productLabel = (p: PickProduct) => `${p.name} (${p.sku})`;
-const SALE_LABEL: Record<string, string> = { cash: "Cash", credit: "Credit (pay later)", finance: "Finance / loan" };
+const SALE_LABEL: Record<string, string> = { cash: "Cash", credit: "Credit", finance: "Finance" };
+const SALE_HINT: Record<string, string> = {
+  cash: "Paid in full at billing.",
+  credit: "Pay later: the balance stays outstanding until payments are recorded.",
+  finance: "Part of the sale is funded by a bank or NBFC loan. Add the lender and loan amount below.",
+};
 
 export function DocEditor({
   mode,
@@ -160,272 +166,333 @@ export function DocEditor({
       {initial.orderId && <input type="hidden" name="orderId" value={initial.orderId} />}
       <input type="hidden" name="customerId" value={customerId ?? ""} />
       <input type="hidden" name="lines" value={linesJson} />
+      {mode === "invoice" && <input type="hidden" name="saleType" value={saleType} />}
 
-      {state && !state.ok && state.error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-          {state.error}
-        </p>
-      )}
+      {state && !state.ok && state.error && <Alert tone="danger">{state.error}</Alert>}
 
-      <Card>
-        <CardHeader title="Customer & details" />
-        <CardBody className="grid gap-4 md:grid-cols-3">
-          <div className="md:col-span-2">
-            <FormField
-              label="Customer"
-              htmlFor="d-customer"
-              error={fe?.customerId}
-              hint={customer ? `${customer.village ? customer.village + ", " : ""}${customer.state ?? "state not set"}` : "Type a name or phone number and pick from the list"}
-            >
-              <Input
-                id="d-customer"
-                list="customer-list"
-                value={customerText}
-                onChange={(e) => pickCustomer(e.target.value)}
-                placeholder="Search customer..."
-                autoComplete="off"
-                disabled={Boolean(initial.orderId)}
-              />
-            </FormField>
-            <datalist id="customer-list">
-              {customers.map((c) => (
-                <option key={c.id} value={customerLabels.get(c.id)} />
-              ))}
-            </datalist>
-          </div>
-          <FormField label={mode === "quotation" ? "Quotation date" : "Invoice date"} htmlFor="d-date" error={fe?.date}>
-            <Input id="d-date" name="date" type="date" required defaultValue={initial.date} max={mode === "invoice" ? today : undefined} />
-          </FormField>
-          {mode === "quotation" && (
-            <FormField label="Valid until" htmlFor="d-valid" error={fe?.validUntil}>
-              <Input id="d-valid" name="validUntil" type="date" defaultValue={initial.validUntil ?? ""} />
-            </FormField>
-          )}
-          {mode === "invoice" && (
-            <FormField label="Sale type" htmlFor="d-stype" error={fe?.saleType}>
-              <Select id="d-stype" name="saleType" value={saleType} onChange={(e) => setSaleType(e.target.value)}>
-                {SALE_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {SALE_LABEL[t]}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          )}
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Items"
-          actions={
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setLines((ls) => [...ls, { key: keySeq, label: "", productId: null, unitId: null, qty: "1", rate: "", discount: "" }]);
-                setKeySeq((k) => k + 1);
-              }}
-            >
-              <Plus size={14} /> Add item
-            </Button>
-          }
-        />
-        <CardBody className="space-y-3">
-          <datalist id="product-list">
-            {products.map((p) => (
-              <option key={p.id} value={productLabel(p)} label={p.kind === "machine" ? "Machine" : "Spare part"} />
-            ))}
-          </datalist>
-          {parsed.map(({ line, product, qty, rate, discount }, idx) => {
-            const t = totals.lines[idx];
-            const productUnits = product?.serialized ? units.filter((u) => u.product_id === product.id && (u.id === line.unitId || !usedUnits.has(u.id))) : [];
-            const overStock = mode === "invoice" && product && !product.serialized && qty > product.stock_qty;
-            return (
-              <div key={line.key} className="rounded-lg border border-stone-200 p-3">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
-                  <div className="col-span-2 md:col-span-5">
-                    <label className="mb-1 block text-xs font-medium text-stone-600">Product / part</label>
-                    <Input
-                      list="product-list"
-                      value={line.label}
-                      onChange={(e) => pickProduct(line.key, e.target.value)}
-                      placeholder="Search machine or spare part..."
-                      autoComplete="off"
-                      aria-label={`Item ${idx + 1} product`}
-                    />
-                    {product && (
-                      <p className="mt-1 text-xs text-stone-500">
-                        HSN {product.hsn || "-"} - GST {product.gst_rate}%{!product.serialized && ` - ${product.stock_qty} in stock`}
-                      </p>
-                    )}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
+          <Card title="Customer" description="Who this document is for. The customer's state decides the GST split.">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <FormField
+                  label="Customer"
+                  htmlFor="d-customer"
+                  error={fe?.customerId}
+                  hint={customer ? undefined : "Type a name or phone number and pick from the list"}
+                  required
+                >
+                  <Input
+                    id="d-customer"
+                    list="customer-list"
+                    value={customerText}
+                    onChange={(e) => pickCustomer(e.target.value)}
+                    placeholder="Search customer..."
+                    autoComplete="off"
+                    disabled={Boolean(initial.orderId)}
+                    leadingIcon={<Search size={16} />}
+                    invalid={Boolean(fe?.customerId)}
+                  />
+                </FormField>
+                <datalist id="customer-list">
+                  {customers.map((c) => (
+                    <option key={c.id} value={customerLabels.get(c.id)} />
+                  ))}
+                </datalist>
+              </div>
+              {customer && (
+                <div className="flex items-center gap-3 rounded-xl border border-line-soft bg-surface-2 p-3 sm:col-span-2">
+                  <Avatar name={customer.name} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body font-medium text-ink">{customer.name}</p>
+                    <p className="truncate text-small text-muted">
+                      {[customer.phone, customer.village, customer.state ?? "State not set"].filter(Boolean).join(" | ")}
+                    </p>
                   </div>
-                  <div className="col-span-2 md:col-span-3">
-                    <label className="mb-1 block text-xs font-medium text-stone-600">Serial / chassis no.</label>
-                    {product?.serialized ? (
-                      <Select
-                        value={line.unitId ?? ""}
-                        onChange={(e) => patch(line.key, { unitId: e.target.value ? Number(e.target.value) : null })}
-                        aria-label={`Item ${idx + 1} machine unit`}
-                        invalid={!line.unitId}
-                      >
-                        <option value="">{productUnits.length ? "Select a unit..." : "No units in stock"}</option>
-                        {productUnits.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.chassis_no}
-                            {u.engine_no ? ` / ${u.engine_no}` : ""}
-                            {u.status === "reserved" ? " (reserved)" : ""}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <p className="py-2 text-sm text-stone-400">{product ? "Not serialized" : "-"}</p>
-                    )}
-                  </div>
-                  <div className="md:col-span-1">
-                    <label className="mb-1 block text-xs font-medium text-stone-600">Qty</label>
-                    <Input
-                      inputMode="numeric"
-                      value={product?.serialized ? "1" : line.qty}
-                      disabled={Boolean(product?.serialized)}
-                      invalid={Boolean(overStock)}
-                      onChange={(e) => patch(line.key, { qty: e.target.value.replace(/[^\d]/g, "") })}
-                      aria-label={`Item ${idx + 1} quantity`}
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-stone-600">Rate (INR, excl. GST)</label>
-                    <Input
-                      inputMode="decimal"
-                      value={line.rate}
-                      onChange={(e) => patch(line.key, { rate: e.target.value })}
-                      aria-label={`Item ${idx + 1} rate`}
-                    />
-                  </div>
-                  <div className="md:col-span-1">
-                    <label className="mb-1 block text-xs font-medium text-stone-600">Disc.</label>
-                    <Input
-                      inputMode="decimal"
-                      value={line.discount}
-                      onChange={(e) => patch(line.key, { discount: e.target.value })}
-                      placeholder="0"
-                      aria-label={`Item ${idx + 1} discount`}
-                    />
-                  </div>
+                  <Badge tone={inter ? "info" : "success"} size="sm">{inter ? "Inter-state" : "Intra-state"}</Badge>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
-                  <span>
-                    {product ? (
-                      <>
-                        Taxable {formatINR(t.taxable)} -{" "}
-                        {inter ? `IGST ${formatINR(t.igst)}` : `CGST ${formatINR(t.cgst)} + SGST ${formatINR(t.sgst)}`}
-                        {discount > qty * rate && <span className="ml-2 text-red-600">Discount exceeds line amount</span>}
-                        {overStock && <span className="ml-2 text-red-600">Only {product.stock_qty} in stock</span>}
-                      </>
-                    ) : (
-                      "Pick a product to see tax"
-                    )}
-                  </span>
-                  <span className="flex items-center gap-3">
-                    <span className="text-sm font-semibold text-stone-900">{formatINR(t.total)}</span>
-                    {lines.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setLines((ls) => ls.filter((l) => l.key !== line.key))}
-                        className="rounded p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
-                        aria-label={`Remove item ${idx + 1}`}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </span>
+              )}
+              <FormField label={mode === "quotation" ? "Quotation date" : "Invoice date"} htmlFor="d-date" error={fe?.date} required>
+                <Input id="d-date" name="date" type="date" required defaultValue={initial.date} max={mode === "invoice" ? today : undefined} invalid={Boolean(fe?.date)} />
+              </FormField>
+              {mode === "quotation" && (
+                <FormField label="Valid until" htmlFor="d-valid" error={fe?.validUntil} optional>
+                  <Input id="d-valid" name="validUntil" type="date" defaultValue={initial.validUntil ?? ""} invalid={Boolean(fe?.validUntil)} />
+                </FormField>
+              )}
+            </div>
+          </Card>
+
+          {mode === "invoice" && (
+            <Card title="Sale type" description="How the customer is paying. Loan and subsidy details appear when they apply.">
+              <div className="space-y-4">
+                <div role="radiogroup" aria-label="Sale type" className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1 sm:inline-grid sm:w-auto">
+                  {SALE_TYPES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      role="radio"
+                      aria-checked={saleType === t}
+                      onClick={() => setSaleType(t)}
+                      className={cn(
+                        "h-9 rounded-lg px-5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500/35",
+                        saleType === t ? "bg-surface text-brand-800 shadow-sm" : "text-muted hover:text-ink",
+                      )}
+                    >
+                      {SALE_LABEL[t]}
+                    </button>
+                  ))}
+                </div>
+                {fe?.saleType && <p className="text-label text-danger-ink">{fe.saleType}</p>}
+                <p className="text-small text-muted">{SALE_HINT[saleType] ?? ""}</p>
+                {saleType === "finance" && (
+                  <div className="grid gap-4 border-t border-line-soft pt-4 sm:grid-cols-2">
+                    <FormField label="Finance provider" htmlFor="d-fin" error={fe?.financeProvider}>
+                      <Input id="d-fin" name="financeProvider" maxLength={100} placeholder="Bank or NBFC name" invalid={Boolean(fe?.financeProvider)} />
+                    </FormField>
+                    <FormField label="Loan amount" htmlFor="d-loan" error={fe?.loanAmount}>
+                      <Input id="d-loan" name="loanAmount" inputMode="decimal" prefix="₹" placeholder="0" invalid={Boolean(fe?.loanAmount)} />
+                    </FormField>
+                  </div>
+                )}
+                <div className="grid gap-4 border-t border-line-soft pt-4 sm:grid-cols-2">
+                  <FormField label="Subsidy scheme" htmlFor="d-sub" error={fe?.subsidyScheme} optional>
+                    <Input id="d-sub" name="subsidyScheme" maxLength={100} placeholder="e.g. SMAM" invalid={Boolean(fe?.subsidyScheme)} />
+                  </FormField>
+                  <FormField label="Subsidy amount" htmlFor="d-subamt" error={fe?.subsidyAmount} optional>
+                    <Input id="d-subamt" name="subsidyAmount" inputMode="decimal" prefix="₹" placeholder="0" invalid={Boolean(fe?.subsidyAmount)} />
+                  </FormField>
                 </div>
               </div>
-            );
-          })}
-          {fe?.lines && <p className="text-xs text-red-600">{fe.lines}</p>}
-        </CardBody>
-      </Card>
+            </Card>
+          )}
+        </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        {mode === "invoice" ? (
-          <Card className="lg:col-span-2">
-            <CardHeader title="Finance & subsidy (optional)" />
-            <CardBody className="grid gap-4 sm:grid-cols-2">
-              {saleType === "finance" && (
+        <div className="lg:sticky lg:top-20">
+          <Card title="Totals" description={`${valid.length} of ${lines.length} ${lines.length === 1 ? "item" : "items"} ready`}>
+            <dl className="space-y-2.5 text-body tabular-nums">
+              <Row label="Taxable value" value={formatINR(totals.taxable)} />
+              {inter ? (
+                <Row label="IGST" value={formatINR(totals.igst)} />
+              ) : (
                 <>
-                  <FormField label="Finance provider" htmlFor="d-fin" error={fe?.financeProvider}>
-                    <Input id="d-fin" name="financeProvider" maxLength={100} placeholder="Bank / NBFC name" />
-                  </FormField>
-                  <FormField label="Loan amount (INR)" htmlFor="d-loan" error={fe?.loanAmount}>
-                    <Input id="d-loan" name="loanAmount" inputMode="decimal" placeholder="0" />
-                  </FormField>
+                  <Row label="CGST" value={formatINR(totals.cgst)} />
+                  <Row label="SGST" value={formatINR(totals.sgst)} />
                 </>
               )}
-              <FormField label="Subsidy scheme" htmlFor="d-sub" error={fe?.subsidyScheme}>
-                <Input id="d-sub" name="subsidyScheme" maxLength={100} placeholder="e.g. SMAM" />
-              </FormField>
-              <FormField label="Subsidy amount (INR)" htmlFor="d-subamt" error={fe?.subsidyAmount}>
-                <Input id="d-subamt" name="subsidyAmount" inputMode="decimal" placeholder="0" />
-              </FormField>
-            </CardBody>
-          </Card>
-        ) : (
-          <Card className="lg:col-span-2">
-            <CardHeader title="Terms" />
-            <CardBody>
-              <p className="text-sm text-stone-600">
-                Prices exclude GST, which is added at the rates shown. Machines are quoted for the selected chassis only and are not reserved until the
-                quotation is converted to a confirmed sales order.
+              <div className="flex items-center justify-between border-t border-line pt-3 text-section font-semibold text-ink">
+                <dt>Total</dt>
+                <dd>{formatINR(totals.total)}</dd>
+              </div>
+            </dl>
+            {totals.total > 0 && (
+              <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-small leading-relaxed text-muted">
+                <span className="font-medium text-ink">In words: </span>
+                {amountInWords(totals.total)}
               </p>
-            </CardBody>
-          </Card>
-        )}
-        <Card>
-          <CardHeader title="Summary" />
-          <CardBody className="space-y-2 text-sm">
-            <Row label="Taxable value" value={formatINR(totals.taxable)} />
-            {inter ? (
-              <Row label="IGST" value={formatINR(totals.igst)} />
-            ) : (
-              <>
-                <Row label="CGST" value={formatINR(totals.cgst)} />
-                <Row label="SGST" value={formatINR(totals.sgst)} />
-              </>
             )}
-            <div className="flex items-center justify-between border-t border-stone-200 pt-2 text-base font-semibold text-stone-900">
-              <span>Total</span>
-              <span>{formatINR(totals.total)}</span>
-            </div>
-            <p className="text-xs text-stone-500">
+            <p className="mt-3 text-small text-muted">
               {customer
                 ? inter
                   ? `Inter-state supply (${customer.state ?? "?"} to ${dealerState}): IGST applies.`
                   : `Intra-state supply (${dealerState}): CGST + SGST apply.`
                 : "Select a customer to apply the right GST split."}
             </p>
-          </CardBody>
-        </Card>
+          </Card>
+        </div>
       </div>
 
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onClick={() => router.back()}>
-          Cancel
-        </Button>
-        {mode === "quotation" ? (
-          <>
-            <Button type="submit" name="status" value="draft" variant="secondary" disabled={pending || !canSubmit}>
-              {pending ? "Saving..." : "Save as draft"}
-            </Button>
-            <Button type="submit" name="status" value="sent" disabled={pending || !canSubmit}>
-              {pending ? "Saving..." : "Save & mark sent"}
-            </Button>
-          </>
-        ) : (
-          <Button type="submit" disabled={pending || !canSubmit}>
-            {pending ? "Creating invoice..." : "Create invoice"}
+      <div className="space-y-5">
+          <Card
+            title="Items"
+            description="Machines are picked by chassis number. Rates exclude GST."
+            padding="none"
+            actions={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setLines((ls) => [...ls, { key: keySeq, label: "", productId: null, unitId: null, qty: "1", rate: "", discount: "" }]);
+                  setKeySeq((k) => k + 1);
+                }}
+              >
+                <Plus size={14} /> Add item
+              </Button>
+            }
+          >
+            <datalist id="product-list">
+              {products.map((p) => (
+                <option key={p.id} value={productLabel(p)} label={p.kind === "machine" ? "Machine" : "Spare part"} />
+              ))}
+            </datalist>
+            <Table className="min-w-[940px] [&_td]:px-2 [&_td]:align-top [&_th]:px-2">
+              <THead>
+                <tr>
+                  <TH className="w-8">#</TH>
+                  <TH className="min-w-[260px]">Product or part</TH>
+                  <TH className="min-w-[170px]">Serial / chassis no.</TH>
+                  <TH numeric className="w-[76px]">Qty</TH>
+                  <TH numeric className="min-w-[120px]">Rate</TH>
+                  <TH numeric className="min-w-[110px]">Discount</TH>
+                  <TH numeric className="min-w-[96px]">GST</TH>
+                  <TH numeric className="min-w-[110px]">Amount</TH>
+                  <TH className="w-10"><span className="sr-only">Remove</span></TH>
+                </tr>
+              </THead>
+              <TBody>
+                {parsed.map(({ line, product, qty, rate, discount }, idx) => {
+                  const t = totals.lines[idx];
+                  const productUnits = product?.serialized ? units.filter((u) => u.product_id === product.id && (u.id === line.unitId || !usedUnits.has(u.id))) : [];
+                  const overStock = mode === "invoice" && product && !product.serialized && qty > product.stock_qty;
+                  const overDiscount = discount > qty * rate;
+                  return (
+                    <TR key={line.key}>
+                      <TD className="pt-4 text-small text-muted">{idx + 1}</TD>
+                      <TD>
+                        <Input
+                          list="product-list"
+                          value={line.label}
+                          onChange={(e) => pickProduct(line.key, e.target.value)}
+                          placeholder="Search machine or spare part..."
+                          autoComplete="off"
+                          aria-label={`Item ${idx + 1} product`}
+                        />
+                        {product ? (
+                          <p className="mt-1 text-label text-muted">
+                            HSN {product.hsn || "-"}
+                            {!product.serialized && ` | ${product.stock_qty} in stock`}
+                          </p>
+                        ) : line.label ? (
+                          <p className="mt-1 text-label text-warning-ink">Pick an item from the list</p>
+                        ) : null}
+                        {overStock && product && <p className="mt-0.5 text-label text-danger-ink">Only {product.stock_qty} in stock</p>}
+                        {overDiscount && <p className="mt-0.5 text-label text-danger-ink">Discount exceeds the line amount</p>}
+                      </TD>
+                      <TD>
+                        {product?.serialized ? (
+                          <Select
+                            value={line.unitId ?? ""}
+                            onChange={(e) => patch(line.key, { unitId: e.target.value ? Number(e.target.value) : null })}
+                            aria-label={`Item ${idx + 1} machine unit`}
+                            invalid={!line.unitId}
+                          >
+                            <option value="">{productUnits.length ? "Select a unit..." : "No units in stock"}</option>
+                            {productUnits.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.chassis_no}
+                                {u.engine_no ? ` / ${u.engine_no}` : ""}
+                                {u.status === "reserved" ? " (reserved)" : ""}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          <p className="py-2 text-body text-faint">{product ? "Not serialized" : "-"}</p>
+                        )}
+                      </TD>
+                      <TD numeric>
+                        <Input
+                          inputMode="numeric"
+                          value={product?.serialized ? "1" : line.qty}
+                          disabled={Boolean(product?.serialized)}
+                          invalid={Boolean(overStock)}
+                          inputClassName="text-right tabular-nums"
+                          onChange={(e) => patch(line.key, { qty: e.target.value.replace(/[^\d]/g, "") })}
+                          aria-label={`Item ${idx + 1} quantity`}
+                        />
+                      </TD>
+                      <TD numeric>
+                        <Input
+                          inputMode="decimal"
+                          prefix="₹"
+                          value={line.rate}
+                          inputClassName="text-right tabular-nums"
+                          onChange={(e) => patch(line.key, { rate: e.target.value })}
+                          aria-label={`Item ${idx + 1} rate`}
+                        />
+                      </TD>
+                      <TD numeric>
+                        <Input
+                          inputMode="decimal"
+                          prefix="₹"
+                          value={line.discount}
+                          invalid={overDiscount}
+                          inputClassName="text-right tabular-nums"
+                          onChange={(e) => patch(line.key, { discount: e.target.value })}
+                          placeholder="0"
+                          aria-label={`Item ${idx + 1} discount`}
+                        />
+                      </TD>
+                      <TD numeric className="pt-2.5">
+                        {product ? (
+                          <>
+                            <p className="text-body text-ink">{product.gst_rate}%</p>
+                            <p className="text-label text-muted" title={inter ? "IGST" : "CGST + SGST"}>
+                              {formatINR(t.cgst + t.sgst + t.igst)}
+                            </p>
+                          </>
+                        ) : (
+                          <span className="text-faint">-</span>
+                        )}
+                      </TD>
+                      <TD numeric className="pt-2.5">
+                        <p className="text-body font-semibold text-ink">{formatINR(t.total)}</p>
+                        {product && <p className="text-label text-muted">{formatINR(t.taxable)} taxable</p>}
+                      </TD>
+                      <TD className="pt-1.5">
+                        {lines.length > 1 && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            iconOnly
+                            onClick={() => setLines((ls) => ls.filter((l) => l.key !== line.key))}
+                            aria-label={`Remove item ${idx + 1}`}
+                          >
+                            <Trash2 size={16} />
+                          </Button>
+                        )}
+                      </TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </Table>
+            {fe?.lines && <p className="border-t border-line-soft px-5 py-3 text-label text-danger-ink">{fe.lines}</p>}
+          </Card>
+
+          {mode === "quotation" && (
+            <Card title="Terms">
+              <p className="text-body text-muted">
+                Prices exclude GST, which is added at the rates shown. Machines are quoted for the selected chassis only and are not reserved until the
+                quotation is converted to a confirmed sales order.
+              </p>
+            </Card>
+          )}
+      </div>
+
+      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface/95 px-4 py-3 shadow-lg backdrop-blur">
+        <p className="hidden text-body text-muted sm:block">
+          Total <span className="ml-1 font-semibold tabular-nums text-ink">{formatINR(totals.total)}</span>
+          {!canSubmit && <span className="ml-3 text-small">{customerId ? "Complete every item to continue." : "Choose a customer and add an item."}</span>}
+        </p>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" onClick={() => router.back()}>
+            Cancel
           </Button>
-        )}
+          {mode === "quotation" ? (
+            <>
+              <Button type="submit" name="status" value="draft" variant="secondary" loading={pending} disabled={!canSubmit}>
+                {pending ? "Saving..." : "Save as draft"}
+              </Button>
+              <Button type="submit" name="status" value="sent" loading={pending} disabled={!canSubmit}>
+                {pending ? "Saving..." : "Save and mark sent"}
+              </Button>
+            </>
+          ) : (
+            <Button type="submit" loading={pending} disabled={!canSubmit}>
+              {pending ? "Creating invoice..." : "Create invoice"}
+            </Button>
+          )}
+        </div>
       </div>
     </form>
   );
@@ -433,9 +500,9 @@ export function DocEditor({
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between text-stone-600">
-      <span>{label}</span>
-      <span className="font-medium text-stone-900">{value}</span>
+    <div className="flex items-center justify-between text-muted">
+      <dt>{label}</dt>
+      <dd className="font-medium text-ink">{value}</dd>
     </div>
   );
 }

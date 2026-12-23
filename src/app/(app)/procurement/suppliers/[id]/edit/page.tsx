@@ -19,7 +19,7 @@ export default async function EditSupplierPage({ params }: { params: Promise<{ i
   if (!supplier) notFound();
   return (
     <>
-      <PageHeader title={`Edit ${supplier.name}`} />
+      <PageHeader title={`Edit ${supplier.name}`} description="Update contact and tax details." backHref={`/procurement/suppliers/${supplier.id}`} backLabel={supplier.name} />
       <SupplierForm supplier={supplier} />
     </>
   );

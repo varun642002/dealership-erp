@@ -1,4 +1,4 @@
-import { ButtonLink, Card, CardBody, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { ProductForm } from "@/components/products/ProductForm";
 import { requirePerm } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -12,15 +12,14 @@ export default async function NewProductPage() {
   return (
     <>
       <PageHeader
+        backHref="/products"
+        backLabel="Products"
         title="New product"
         description="Add a machine, implement or spare part to the catalogue."
-        actions={<ButtonLink href="/products" variant="ghost">Back to products</ButtonLink>}
       />
-      <Card className="max-w-3xl">
-        <CardBody>
-          <ProductForm categories={listCategories(db)} suppliers={listSupplierOptions(db)} />
-        </CardBody>
-      </Card>
+      <div className="max-w-3xl">
+        <ProductForm categories={listCategories(db)} suppliers={listSupplierOptions(db)} />
+      </div>
     </>
   );
 }

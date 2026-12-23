@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Badge, type Tone } from "@/components/ui";
+import { Alert, Badge, StatusBadge } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 
 export type ActionState = ActionResult<unknown> | null;
@@ -14,10 +14,13 @@ export const INDIAN_STATES = [
 
 export function FormError({ state }: { state: ActionState }) {
   if (!state || state.ok || !state.error) return null;
+  return <Alert tone="danger">{state.error}</Alert>;
+}
+
+/** Button row pinned to the bottom of a modal or slide-over body. Keep it inside the <form> so SubmitButton can read pending state. */
+export function DialogActions({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-      {state.error}
-    </p>
+    <div className="sticky bottom-0 -mx-5 -mb-5 mt-6 flex items-center justify-end gap-2 border-t border-line-soft bg-surface-2 px-5 py-3">{children}</div>
   );
 }
 
@@ -29,17 +32,12 @@ export function useOnSuccess(state: ActionState, onDone: () => void) {
   }, [state]);
 }
 
-const PO_TONES: Record<string, Tone> = { draft: "gray", ordered: "blue", received: "green", cancelled: "red" };
-const PO_LABELS: Record<string, string> = { draft: "Draft", ordered: "Ordered", received: "Received", cancelled: "Cancelled" };
-
 export function PoStatusBadge({ status }: { status: string }) {
-  return <Badge tone={PO_TONES[status] ?? "gray"}>{PO_LABELS[status] ?? status}</Badge>;
+  return <StatusBadge status={status} />;
 }
 
-const PAY_TONES: Record<string, Tone> = { unpaid: "red", partial: "amber", paid: "green" };
-
 export function PayStatusBadge({ status }: { status: string }) {
-  return <Badge tone={PAY_TONES[status] ?? "gray"}>{status.charAt(0).toUpperCase() + status.slice(1)}</Badge>;
+  return <StatusBadge status={status} label={status === "partial" ? "Partly paid" : undefined} />;
 }
 
 export function SourceBadge({ source }: { source: string }) {

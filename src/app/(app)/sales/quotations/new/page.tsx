@@ -28,7 +28,7 @@ export default async function NewQuotationPage({ searchParams }: { searchParams:
   const today = todayISO();
   return (
     <>
-      <PageHeader title="New quotation" description={enquiryId ? "Prefilled from the customer enquiry." : "Pick a customer, add machines or parts and review the GST."} />
+      <PageHeader backHref="/sales/quotations" backLabel="Quotations" title="New quotation" description={enquiryId ? "Prefilled from the customer enquiry." : "Pick a customer, add machines or parts and review the GST."} />
       <DocEditor
         mode="quotation"
         {...data}

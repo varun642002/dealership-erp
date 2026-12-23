@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus } from "lucide-react";
-import { Badge, Button, Card, CardHeader, EmptyRow, FormField, Input, Modal, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { Pencil, Plus, Tractor } from "lucide-react";
+import { Button, EmptyState, FormField, Input, Modal, StatusBadge, Table, TableCard, TBody, TD, TH, THead, TR, Toolbar } from "@/components/ui";
 import type { Tone } from "@/components/ui";
 import { addUnitAction, updateUnitAction } from "@/app/(app)/products/actions";
 import { ActionForm } from "@/components/inventory/ActionForm";
+import { FormActions } from "@/components/inventory/FormActions";
 import { FormError } from "@/components/inventory/FormMessage";
 import { formatINR } from "@/lib/money";
 
@@ -20,10 +21,10 @@ export type UnitData = {
 };
 
 const STATUS: Record<UnitData["status"], { label: string; tone: Tone }> = {
-  in_stock: { label: "In stock", tone: "green" },
-  reserved: { label: "Reserved", tone: "amber" },
-  sold: { label: "Sold", tone: "gray" },
-  in_service: { label: "In service", tone: "blue" },
+  in_stock: { label: "In stock", tone: "success" },
+  reserved: { label: "Reserved", tone: "warning" },
+  sold: { label: "Sold", tone: "neutral" },
+  in_service: { label: "In service", tone: "info" },
 };
 
 function UnitForm({ productId, unit, onDone }: { productId: number; unit?: UnitData; onDone: () => void }) {
@@ -45,20 +46,20 @@ function UnitForm({ productId, unit, onDone }: { productId: number; unit?: UnitD
             <FormField label="Manufacturing year" htmlFor="u-year" error={fe?.mfgYear}>
               <Input id="u-year" name="mfgYear" type="number" min={1990} max={2100} defaultValue={unit?.mfg_year ?? new Date().getFullYear()} invalid={!!fe?.mfgYear} />
             </FormField>
-            <FormField label="Landed cost (INR)" htmlFor="u-cost" error={fe?.cost}>
-              <Input id="u-cost" name="cost" inputMode="decimal" required defaultValue={unit ? String((unit.cost ?? 0) / 100) : ""} invalid={!!fe?.cost} />
+            <FormField label="Landed cost" htmlFor="u-cost" error={fe?.cost}>
+              <Input id="u-cost" name="cost" inputMode="decimal" prefix="₹" required defaultValue={unit ? String((unit.cost ?? 0) / 100) : ""} invalid={!!fe?.cost} />
             </FormField>
           </div>
-          {!unit && <p className="text-xs text-stone-500">Adding a unit counts one more machine into stock.</p>}
+          {!unit && <p className="text-small text-muted">Adding a unit counts one more machine into stock.</p>}
           <FormError state={state} />
-          <div className="flex justify-end gap-2">
+          <FormActions variant="modal">
             <Button variant="secondary" onClick={onDone}>
               Cancel
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" loading={pending}>
               {pending ? "Saving..." : unit ? "Save unit" : "Add unit"}
             </Button>
-          </div>
+          </FormActions>
         </>
       )}
     </ActionForm>
@@ -80,60 +81,80 @@ export function UnitsManager({
 }) {
   const [mode, setMode] = useState<"add" | UnitData | null>(null);
   const close = () => setMode(null);
-  const cols = 6 + (showCost ? 1 : 0) + (canEdit ? 1 : 0);
+  const available = units.filter((u) => u.status === "in_stock").length;
 
   return (
-    <Card>
-      <CardHeader
-        title={`Machine units (${units.length})`}
-        actions={
-          canEdit && (
-            <Button size="sm" onClick={() => setMode("add")}>
-              <Plus size={14} /> Add unit
-            </Button>
-          )
+    <>
+      <TableCard
+        toolbar={
+          <Toolbar className="justify-between">
+            <div>
+              <h2 className="text-section text-ink">Machine units ({units.length})</h2>
+              <p className="text-small text-muted">{available} available to sell, each tracked by chassis and engine number.</p>
+            </div>
+            {canEdit && (
+              <Button size="sm" onClick={() => setMode("add")}>
+                <Plus size={14} /> Add unit
+              </Button>
+            )}
+          </Toolbar>
         }
-      />
-      <Table>
-        <THead>
-          <tr>
-            <TH>Chassis no.</TH>
-            <TH>Engine no.</TH>
-            <TH>Serial no.</TH>
-            <TH>Year</TH>
-            <TH>Status</TH>
-            <TH>Warranty</TH>
-            {showCost && <TH className="text-right">Cost</TH>}
-            {canEdit && <TH />}
-          </tr>
-        </THead>
-        <TBody>
-          {units.length === 0 && <EmptyRow cols={cols}>No units registered. Add the chassis and engine numbers of each machine received.</EmptyRow>}
-          {units.map((u) => (
-            <TR key={u.id}>
-              <TD className="font-medium text-stone-900">{u.chassis_no}</TD>
-              <TD>{u.engine_no ?? "-"}</TD>
-              <TD>{u.serial_no ?? "-"}</TD>
-              <TD>{u.mfg_year ?? "-"}</TD>
-              <TD>
-                <Badge tone={STATUS[u.status].tone}>{STATUS[u.status].label}</Badge>
-              </TD>
-              <TD className="text-stone-600">{warrantyMonths ? `${warrantyMonths} months` : "None"}</TD>
-              {showCost && <TD className="text-right tabular-nums">{formatINR(u.cost ?? 0)}</TD>}
-              {canEdit && (
-                <TD className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => setMode(u)} aria-label={`Edit unit ${u.chassis_no}`}>
-                    <Pencil size={14} />
-                  </Button>
-                </TD>
-              )}
-            </TR>
-          ))}
-        </TBody>
-      </Table>
+      >
+        {units.length === 0 ? (
+          <EmptyState
+            icon={<Tractor />}
+            title="No units registered"
+            description="Add the chassis and engine number of each machine received so it can be sold and tracked."
+            action={
+              canEdit ? (
+                <Button size="sm" onClick={() => setMode("add")}>
+                  <Plus size={14} /> Add unit
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <Table>
+            <THead>
+              <tr>
+                <TH>Chassis no.</TH>
+                <TH>Engine no.</TH>
+                <TH>Serial no.</TH>
+                <TH>Year</TH>
+                <TH>Status</TH>
+                <TH>Warranty</TH>
+                {showCost && <TH numeric>Cost</TH>}
+                {canEdit && <TH />}
+              </tr>
+            </THead>
+            <TBody>
+              {units.map((u) => (
+                <TR key={u.id}>
+                  <TD className="font-medium text-ink">{u.chassis_no}</TD>
+                  <TD>{u.engine_no ?? "-"}</TD>
+                  <TD>{u.serial_no ?? "-"}</TD>
+                  <TD>{u.mfg_year ?? "-"}</TD>
+                  <TD>
+                    <StatusBadge status={u.status} label={STATUS[u.status].label} tone={STATUS[u.status].tone} />
+                  </TD>
+                  <TD className="text-muted">{warrantyMonths ? `${warrantyMonths} months` : "None"}</TD>
+                  {showCost && <TD numeric>{formatINR(u.cost ?? 0)}</TD>}
+                  {canEdit && (
+                    <TD numeric>
+                      <Button variant="ghost" size="sm" iconOnly onClick={() => setMode(u)} aria-label={`Edit unit ${u.chassis_no}`}>
+                        <Pencil size={14} />
+                      </Button>
+                    </TD>
+                  )}
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </TableCard>
       <Modal open={mode !== null} onClose={close} title={mode === "add" ? "Add machine unit" : "Edit machine unit"}>
         {mode !== null && <UnitForm productId={productId} unit={mode === "add" ? undefined : mode} onDone={close} />}
       </Modal>
-    </Card>
+    </>
   );
 }

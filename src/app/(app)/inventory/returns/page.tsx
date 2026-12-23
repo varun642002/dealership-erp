@@ -1,4 +1,5 @@
-import { Badge, ButtonLink, Card, CardBody, CardHeader, EmptyRow, Input, PageHeader, Table, TBody, TD, TH, THead, TR, buttonClass } from "@/components/ui";
+import { Boxes } from "lucide-react";
+import { Alert, Button, ButtonLink, Card, EmptyRow, FilterBar, PageHeader, SearchInput, StatusBadge, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
 import { InventoryTabs } from "@/components/inventory/InventoryTabs";
 import { ReturnLineForm } from "@/components/inventory/InventoryForms";
 import { requirePerm } from "@/lib/auth";
@@ -22,104 +23,107 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Inventory" description="Customer returns put goods back into stock and are linked to the original invoice." />
-      <InventoryTabs role={user.role} active="returns" />
+      <PageHeader
+        title="Inventory"
+        icon={<Boxes />}
+        description="Customer returns put goods back into stock and are linked to the original invoice."
+        tabs={<InventoryTabs role={user.role} active="returns" />}
+      />
 
-      <Card className="mb-6">
-        <CardHeader title="Find the invoice" />
-        <CardBody>
-          <form method="get" className="flex flex-wrap items-end gap-3">
-            <div className="min-w-56 flex-1">
-              <label htmlFor="invoice" className="mb-1 block text-xs font-medium text-stone-600">Invoice number</label>
-              <Input id="invoice" name="invoice" defaultValue={invoiceNo} placeholder="e.g. INV-2026-0001" required />
+      <Card title="Find the invoice" description="Enter the invoice number to see which items can still be returned." className="mb-6">
+        <FilterBar>
+          <SearchInput name="invoice" required defaultValue={invoiceNo} placeholder="Invoice number, e.g. INV-2026-0001" aria-label="Invoice number" className="max-w-md" />
+          <Button type="submit">Find invoice</Button>
+          {invoiceNo && <ButtonLink href="/inventory/returns" variant="ghost">Clear</ButtonLink>}
+        </FilterBar>
+
+        {invoiceNo && !invoice && (
+          <Alert tone="danger" className="mt-4">
+            No invoice found with number &quot;{invoiceNo}&quot;. Check the number and try again.
+          </Alert>
+        )}
+
+        {invoice && (
+          <div className="mt-5">
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
+              <span className="font-semibold text-ink">{invoice.no}</span>
+              <span className="text-muted">{formatDate(invoice.date)}</span>
+              <span className="text-muted">{invoice.customer}</span>
+              <StatusBadge status={invoice.status} />
             </div>
-            <button type="submit" className={buttonClass("primary")}>Find</button>
-            {invoiceNo && <ButtonLink href="/inventory/returns" variant="ghost">Clear</ButtonLink>}
-          </form>
-
-          {invoiceNo && !invoice && <p className="mt-4 text-sm text-red-700">No invoice found with number &quot;{invoiceNo}&quot;.</p>}
-
-          {invoice && (
-            <div className="mt-5">
-              <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-semibold text-stone-900">{invoice.no}</span>
-                <span className="text-stone-500">{formatDate(invoice.date)}</span>
-                <span className="text-stone-500">{invoice.customer}</span>
-                <Badge tone={invoice.status === "cancelled" ? "red" : "gray"}>{invoice.status}</Badge>
+            {invoice.status === "cancelled" ? (
+              <Alert tone="warning">This invoice is cancelled, so its stock was already restored. Returns cannot be recorded against it.</Alert>
+            ) : lines.length === 0 ? (
+              <Alert tone="info">This invoice has no stock items to return.</Alert>
+            ) : (
+              <div className="rounded-xl border border-line">
+                <Table>
+                  <THead>
+                    <tr>
+                      <TH>Item</TH>
+                      <TH numeric>Sold</TH>
+                      <TH numeric>Returnable</TH>
+                      <TH>{canEdit ? "Return" : ""}</TH>
+                    </tr>
+                  </THead>
+                  <TBody>
+                    {lines.map((l) => (
+                      <TR key={`${l.product_id}-${l.machine_unit_id ?? "x"}`}>
+                        <TD>
+                          <span className="font-medium text-ink">{l.name}</span>
+                          <div className="text-small text-muted">
+                            {l.sku}
+                            {l.chassis_no ? ` - chassis ${l.chassis_no}` : ""}
+                          </div>
+                        </TD>
+                        <TD numeric>{l.sold}</TD>
+                        <TD numeric>{l.returnable}</TD>
+                        <TD>
+                          {l.returnable === 0 ? (
+                            <span className="text-small text-muted">Already returned</span>
+                          ) : canEdit ? (
+                            <ReturnLineForm invoiceId={invoice.id} productId={l.product_id} machineUnitId={l.machine_unit_id} max={l.returnable} />
+                          ) : (
+                            <span className="text-small text-muted">Ask inventory staff to process the return</span>
+                          )}
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
               </div>
-              {invoice.status === "cancelled" ? (
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                  This invoice is cancelled, so its stock was already restored. Returns cannot be recorded against it.
-                </p>
-              ) : lines.length === 0 ? (
-                <p className="text-sm text-stone-500">This invoice has no stock items to return.</p>
-              ) : (
-                <div className="rounded-lg border border-stone-200">
-                  <Table>
-                    <THead>
-                      <tr>
-                        <TH>Item</TH>
-                        <TH className="text-right">Sold</TH>
-                        <TH className="text-right">Returnable</TH>
-                        <TH>{canEdit ? "Return" : ""}</TH>
-                      </tr>
-                    </THead>
-                    <TBody>
-                      {lines.map((l) => (
-                        <TR key={`${l.product_id}-${l.machine_unit_id ?? "x"}`}>
-                          <TD>
-                            <span className="font-medium text-stone-900">{l.name}</span>
-                            <div className="text-xs text-stone-500">
-                              {l.sku}
-                              {l.chassis_no ? ` - chassis ${l.chassis_no}` : ""}
-                            </div>
-                          </TD>
-                          <TD className="text-right tabular-nums">{l.sold}</TD>
-                          <TD className="text-right tabular-nums">{l.returnable}</TD>
-                          <TD>
-                            {l.returnable === 0 ? (
-                              <span className="text-xs text-stone-500">Already returned</span>
-                            ) : canEdit ? (
-                              <ReturnLineForm invoiceId={invoice.id} productId={l.product_id} machineUnitId={l.machine_unit_id} max={l.returnable} />
-                            ) : (
-                              <span className="text-xs text-stone-500">Ask inventory staff to process the return</span>
-                            )}
-                          </TD>
-                        </TR>
-                      ))}
-                    </TBody>
-                  </Table>
-                </div>
-              )}
-            </div>
-          )}
-        </CardBody>
+            )}
+          </div>
+        )}
       </Card>
 
-      <Card>
-        <CardHeader title="Recent returns" />
+      <Card title="Recent returns" description="The last 25 customer returns." padding="none">
         <Table>
           <THead>
             <tr>
               <TH>Date</TH>
               <TH>Invoice</TH>
               <TH>Product</TH>
-              <TH className="text-right">Qty</TH>
+              <TH numeric>Qty</TH>
               <TH>Reason</TH>
             </tr>
           </THead>
           <TBody>
-            {recent.length === 0 && <EmptyRow cols={5}>No sales returns recorded yet.</EmptyRow>}
+            {recent.length === 0 && (
+              <EmptyRow cols={5} title="No sales returns yet">
+                Search for an invoice above to return goods to stock.
+              </EmptyRow>
+            )}
             {recent.map((r) => (
               <TR key={r.id}>
-                <TD className="whitespace-nowrap text-stone-600">{formatDate(r.date)}</TD>
-                <TD className="font-medium text-stone-900">{r.invoice_no}</TD>
+                <TD className="whitespace-nowrap text-muted">{formatDate(r.date)}</TD>
+                <TD className="font-medium text-ink">{r.invoice_no}</TD>
                 <TD>
                   {r.product}
-                  <div className="text-xs text-stone-500">{r.sku}</div>
+                  <div className="text-small text-muted">{r.sku}</div>
                 </TD>
-                <TD className="text-right font-semibold tabular-nums">{r.qty}</TD>
-                <TD className="text-stone-600">{r.reason ?? "-"}</TD>
+                <TD numeric className="font-semibold">{r.qty}</TD>
+                <TD className="text-muted">{r.reason ?? "-"}</TD>
               </TR>
             ))}
           </TBody>

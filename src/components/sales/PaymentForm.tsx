@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IndianRupee } from "lucide-react";
-import { Button, FormField, Input, Modal, Select, SubmitButton } from "@/components/ui";
+import { Alert, Button, FormField, Input, Select, SlideOver, SubmitButton } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 import { formatINR } from "@/lib/money";
 import { PAYMENT_MODES } from "@/lib/sales/calc";
@@ -31,14 +31,16 @@ function PaymentFormBody({ invoices, today, onClose }: { invoices: PayableInvoic
   }, [state]);
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} className="space-y-5">
       {invoices.length === 1 ? (
         <>
           <input type="hidden" name="invoiceId" value={invoices[0].id} />
-          <p className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700">
-            {invoices[0].no} - {invoices[0].customer_name}
-            <span className="block text-xs text-stone-500">Balance due {formatINR(invoices[0].balance)}</span>
-          </p>
+          <div className="rounded-xl border border-line bg-surface-2 p-4">
+            <p className="text-body font-medium text-ink">{invoices[0].no}</p>
+            <p className="text-small text-muted">{invoices[0].customer_name}</p>
+            <p className="mt-3 text-label text-muted">Balance due</p>
+            <p className="text-kpi tabular-nums text-ink">{formatINR(invoices[0].balance)}</p>
+          </div>
         </>
       ) : (
         <FormField label="Invoice" htmlFor="p-inv" error={fe?.invoiceId}>
@@ -62,11 +64,20 @@ function PaymentFormBody({ invoices, today, onClose }: { invoices: PayableInvoic
         </FormField>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Amount (INR)" htmlFor="p-amt" error={fe?.amount} hint={selected ? `Balance due ${formatINR(selected.balance)}` : undefined}>
-          <Input id="p-amt" name="amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <FormField label="Amount" htmlFor="p-amt" error={fe?.amount} hint={selected ? `Balance due ${formatINR(selected.balance)}` : undefined} required>
+          <Input
+            id="p-amt"
+            name="amount"
+            inputMode="decimal"
+            required
+            prefix="₹"
+            value={amount}
+            invalid={Boolean(fe?.amount)}
+            onChange={(e) => setAmount(e.target.value)}
+          />
         </FormField>
-        <FormField label="Payment date" htmlFor="p-date" error={fe?.date}>
-          <Input id="p-date" name="date" type="date" required defaultValue={today} />
+        <FormField label="Payment date" htmlFor="p-date" error={fe?.date} required>
+          <Input id="p-date" name="date" type="date" required defaultValue={today} invalid={Boolean(fe?.date)} />
         </FormField>
         <FormField label="Mode" htmlFor="p-mode" error={fe?.mode}>
           <Select id="p-mode" name="mode" defaultValue="cash">
@@ -77,16 +88,12 @@ function PaymentFormBody({ invoices, today, onClose }: { invoices: PayableInvoic
             ))}
           </Select>
         </FormField>
-        <FormField label="Reference no." htmlFor="p-ref" error={fe?.refNo} hint="UPI / cheque / UTR number">
-          <Input id="p-ref" name="refNo" maxLength={60} />
+        <FormField label="Reference no." htmlFor="p-ref" error={fe?.refNo} hint="UPI, cheque or UTR number" optional>
+          <Input id="p-ref" name="refNo" maxLength={60} invalid={Boolean(fe?.refNo)} />
         </FormField>
       </div>
-      {state && !state.ok && state.error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {state.error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
+      {state && !state.ok && state.error && <Alert tone="danger">{state.error}</Alert>}
+      <div className="flex justify-end gap-2 border-t border-line-soft pt-4">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
@@ -96,7 +103,7 @@ function PaymentFormBody({ invoices, today, onClose }: { invoices: PayableInvoic
   );
 }
 
-/** Button + modal. Pass one invoice for the invoice page, or many to let the user pick (payments page). */
+/** Button + slide-over. Pass one invoice for the invoice page, or many to let the user pick (payments page). */
 export function RecordPaymentButton({
   invoices,
   today,
@@ -116,9 +123,14 @@ export function RecordPaymentButton({
         <IndianRupee size={16} />
         {label}
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Record payment">
+      <SlideOver
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Record payment"
+        description={invoices.length === 1 ? "Add a receipt against this invoice." : "Pick an invoice and add a receipt."}
+      >
         {open && <PaymentFormBody invoices={invoices} today={today} onClose={() => setOpen(false)} />}
-      </Modal>
+      </SlideOver>
     </>
   );
 }

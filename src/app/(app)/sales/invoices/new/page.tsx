@@ -47,6 +47,8 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   return (
     <>
       <PageHeader
+        backHref={orderId ? `/sales/orders/${orderId}` : "/sales/invoices"}
+        backLabel={orderId ? "Sales order" : "Invoices"}
         title="New invoice"
         description={orderId ? "Generated from the confirmed sales order. Review the items and create the tax invoice." : "Direct invoice for a cash or walk-in sale."}
       />

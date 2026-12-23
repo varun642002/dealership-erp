@@ -10,7 +10,7 @@ export default async function NewCustomerPage() {
   await requirePerm("customers.edit");
   return (
     <>
-      <PageHeader title="New customer" description="Phone numbers are checked against existing customers to avoid duplicates." />
+      <PageHeader backHref="/customers" backLabel="All customers" title="New customer" description="Phone numbers are checked against existing customers to avoid duplicates." />
       <div className="max-w-3xl">
         <CustomerForm defaultState={getDealerState(getDb())} />
       </div>

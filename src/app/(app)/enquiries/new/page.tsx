@@ -15,7 +15,7 @@ export default async function NewEnquiryPage({ searchParams }: { searchParams: P
   const users = getAssignableUsers(db);
   return (
     <>
-      <PageHeader title="New enquiry" description="Capture who is asking, what they want and who will follow up." />
+      <PageHeader backHref="/enquiries" backLabel="All enquiries" title="New enquiry" description="Capture who is asking, what they want and who will follow up." />
       <div className="max-w-3xl">
         <EnquiryForm
           customers={getCustomerOptions(db).map((c) => ({ id: c.id, label: c.label }))}

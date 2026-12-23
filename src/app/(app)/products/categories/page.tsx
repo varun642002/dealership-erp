@@ -1,4 +1,4 @@
-import { ButtonLink, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { CategoriesManager } from "@/components/products/CategoriesManager";
 import { requirePerm } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -12,9 +12,10 @@ export default async function CategoriesPage() {
   return (
     <>
       <PageHeader
+        backHref="/products"
+        backLabel="Products"
         title="Product categories"
         description="Group machinery and spare parts for browsing, quotations and reports."
-        actions={<ButtonLink href="/products" variant="ghost">Back to products</ButtonLink>}
       />
       <div className="max-w-3xl">
         <CategoriesManager categories={listCategories(getDb())} canEdit={can(user.role, "catalog.edit")} />

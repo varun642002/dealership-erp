@@ -1,8 +1,28 @@
 import Link from "next/link";
-import { Download, Receipt } from "lucide-react";
-import { Card, EmptyRow, Input, Select, StatCard, Table, TBody, TD, TH, THead, TR, buttonClass, ButtonLink } from "@/components/ui";
-import { Pagination } from "@/components/sales/Pagination";
-import { DeliveryBadge, InvoiceBadge } from "@/components/sales/badges";
+import { Download, Plus, Receipt, X } from "lucide-react";
+import {
+  Button,
+  ButtonLink,
+  EmptyRow,
+  FilterBar,
+  FilterChip,
+  FilterSelect,
+  Pagination,
+  ResultCount,
+  SearchInput,
+  StatCard,
+  StatusBadge,
+  Table,
+  TableCard,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  PageHeader,
+  buttonClass,
+} from "@/components/ui";
+import { DateFilter, PaidBar } from "@/components/sales/RecordParts";
 import { requirePerm } from "@/lib/auth";
 import { get, getDb } from "@/lib/db";
 import { formatDate } from "@/lib/dates";
@@ -15,6 +35,7 @@ export const metadata = { title: "Invoices" };
 
 const STATUSES = ["unpaid", "partial", "paid", "cancelled"];
 const DELIVERY = ["pending", "scheduled", "delivered"];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requirePerm("sales.view");
@@ -31,107 +52,128 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const filters = { q, status, delivery, customer: customerId ? String(customerId) : "", from, to };
   const exportQs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
   const filtered = Boolean(q || status || delivery || customerId || from || to);
+  const chipHref = (s: string) => {
+    const qs = new URLSearchParams(Object.entries({ ...filters, status: s }).filter(([, v]) => v)).toString();
+    return qs ? `/sales/invoices?${qs}` : "/sales/invoices";
+  };
+  const canCreate = can(user.role, "sales.create");
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-stone-900 sm:text-2xl">Invoices</h1>
-          <p className="mt-1 text-sm text-stone-500">GST tax invoices for machinery and spare parts.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <a href={`/sales/invoices/export${exportQs ? "?" + exportQs : ""}`} className={buttonClass("secondary")}>
-            <Download size={16} /> Export CSV
-          </a>
-          {can(user.role, "sales.create") && <ButtonLink href="/sales/invoices/new">New invoice</ButtonLink>}
-        </div>
-      </div>
+      <PageHeader
+        title="Invoices"
+        description="GST tax invoices for machinery and spare parts."
+        actions={
+          <>
+            <a href={`/sales/invoices/export${exportQs ? "?" + exportQs : ""}`} className={buttonClass("secondary")}>
+              <Download size={16} /> Export CSV
+            </a>
+            {canCreate && (
+              <ButtonLink href="/sales/invoices/new">
+                <Plus size={16} /> New invoice
+              </ButtonLink>
+            )}
+          </>
+        }
+      />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <StatCard label="Invoices" value={res.total} hint={filtered ? "matching filters" : "all time"} />
         <StatCard label="Billed" value={formatINR(res.sumTotal)} hint="excluding cancelled" />
         <StatCard label="Outstanding" value={formatINR(res.sumTotal - res.sumPaid)} hint={`${formatINR(res.sumPaid)} collected`} />
       </div>
 
-      <Card>
-        <form className="grid gap-3 border-b border-stone-100 p-4 sm:grid-cols-2 lg:grid-cols-6" method="get">
-          {customerId && <input type="hidden" name="customer" value={customerId} />}
-          <div className="lg:col-span-2">
-            <label htmlFor="q" className="mb-1 block text-xs font-medium text-stone-600">
-              {customer ? `Customer: ${customer.name}` : "Search"}
-            </label>
-            <Input id="q" name="q" defaultValue={q} placeholder="Invoice no., customer name or phone" />
-          </div>
-          <div>
-            <label htmlFor="status" className="mb-1 block text-xs font-medium text-stone-600">Payment</label>
-            <Select id="status" name="status" defaultValue={status}>
-              <option value="">All</option>
+      <TableCard
+        toolbar={
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <FilterChip href={chipHref("")} active={!status}>All</FilterChip>
               {STATUSES.map((s) => (
-                <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+                <FilterChip key={s} href={chipHref(s)} active={status === s}>
+                  {cap(s)}
+                </FilterChip>
               ))}
-            </Select>
+              {customer && (
+                <Link
+                  href={`/sales/invoices?${new URLSearchParams(Object.entries({ ...filters, customer: "" }).filter(([, v]) => v)).toString()}`}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-brand-50 px-3 text-[13px] font-medium text-brand-800 hover:bg-brand-100"
+                >
+                  Customer: {customer.name} <X size={13} aria-hidden />
+                  <span className="sr-only">Remove customer filter</span>
+                </Link>
+              )}
+            </div>
+            <FilterBar>
+              {customerId && <input type="hidden" name="customer" value={customerId} />}
+              {status && <input type="hidden" name="status" value={status} />}
+              <SearchInput name="q" defaultValue={q} placeholder="Invoice no., customer name or phone" />
+              <FilterSelect name="delivery" defaultValue={delivery} aria-label="Delivery status">
+                <option value="">All deliveries</option>
+                {DELIVERY.map((s) => (
+                  <option key={s} value={s}>{cap(s)}</option>
+                ))}
+              </FilterSelect>
+              <DateFilter name="from" label="From" defaultValue={from} />
+              <DateFilter name="to" label="To" defaultValue={to} />
+              <Button type="submit" variant="secondary">Apply</Button>
+              {filtered && <Link href="/sales/invoices" className={buttonClass("ghost")}>Clear</Link>}
+              <ResultCount>{res.total} {res.total === 1 ? "invoice" : "invoices"}</ResultCount>
+            </FilterBar>
           </div>
-          <div>
-            <label htmlFor="delivery" className="mb-1 block text-xs font-medium text-stone-600">Delivery</label>
-            <Select id="delivery" name="delivery" defaultValue={delivery}>
-              <option value="">All</option>
-              {DELIVERY.map((s) => (
-                <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <label htmlFor="from" className="mb-1 block text-xs font-medium text-stone-600">From</label>
-            <Input id="from" name="from" type="date" defaultValue={from} />
-          </div>
-          <div>
-            <label htmlFor="to" className="mb-1 block text-xs font-medium text-stone-600">To</label>
-            <Input id="to" name="to" type="date" defaultValue={to} />
-          </div>
-          <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-6">
-            <button type="submit" className={buttonClass("secondary")}>Apply filters</button>
-            {filtered && <Link href="/sales/invoices" className={buttonClass("ghost")}>Clear</Link>}
-          </div>
-        </form>
+        }
+        footer={<Pagination basePath="/sales/invoices" params={filters} page={res.page} pageSize={res.pageSize} total={res.total} noun="invoices" />}
+      >
         <Table>
           <THead>
             <tr>
               <TH>Invoice</TH>
               <TH>Customer</TH>
               <TH>Date</TH>
-              <TH>Type</TH>
               <TH>Payment</TH>
               <TH>Delivery</TH>
-              <TH className="text-right">Total</TH>
-              <TH className="text-right">Balance</TH>
+              <TH numeric>Total</TH>
+              <TH numeric>Collected</TH>
+              <TH numeric>Balance</TH>
             </tr>
           </THead>
           <TBody>
             {res.rows.length === 0 && (
-              <EmptyRow cols={8}>
-                <Receipt className="mx-auto mb-2 text-stone-300" size={28} />
-                {filtered ? "No invoices match these filters." : "No invoices yet."}
+              <EmptyRow
+                cols={8}
+                icon={<Receipt />}
+                title={filtered ? "No invoices match these filters" : "No invoices yet"}
+                action={
+                  filtered ? (
+                    <Link href="/sales/invoices" className={buttonClass("secondary", "sm")}>Clear filters</Link>
+                  ) : canCreate ? (
+                    <ButtonLink href="/sales/invoices/new" size="sm"><Plus size={14} /> Create an invoice</ButtonLink>
+                  ) : undefined
+                }
+              >
+                {filtered ? "Try a wider date range or remove a filter." : "Invoices appear here once a sale is billed."}
               </EmptyRow>
             )}
             {res.rows.map((r) => (
               <TR key={r.id}>
-                <TD><Link href={`/sales/invoices/${r.id}`} className="font-medium text-brand-700 hover:underline">{r.no}</Link></TD>
+                <TD>
+                  <Link href={`/sales/invoices/${r.id}`} className="font-medium text-brand-700 hover:underline">{r.no}</Link>
+                  <p className="text-label capitalize text-muted">{r.sale_type} sale</p>
+                </TD>
                 <TD>
                   <Link href={`/sales/invoices?customer=${r.customer_id}`} className="hover:underline">{r.customer_name}</Link>
-                  <p className="text-xs text-stone-500">{r.customer_phone}</p>
+                  <p className="text-label text-muted">{r.customer_phone}</p>
                 </TD>
-                <TD>{formatDate(r.date)}</TD>
-                <TD className="capitalize">{r.sale_type}</TD>
-                <TD><InvoiceBadge status={r.status} /></TD>
-                <TD><DeliveryBadge status={r.delivery_status} /></TD>
-                <TD className="text-right font-medium">{formatINR(r.total)}</TD>
-                <TD className="text-right">{r.status === "cancelled" ? "-" : formatINR(r.total - r.paid)}</TD>
+                <TD className="whitespace-nowrap">{formatDate(r.date)}</TD>
+                <TD><StatusBadge status={r.status} /></TD>
+                <TD><StatusBadge status={r.delivery_status} /></TD>
+                <TD numeric className="font-medium">{formatINR(r.total)}</TD>
+                <TD numeric><PaidBar paid={r.paid} total={r.total} status={r.status} /></TD>
+                <TD numeric>{r.status === "cancelled" ? "-" : formatINR(r.total - r.paid)}</TD>
               </TR>
             ))}
           </TBody>
         </Table>
-        <Pagination basePath="/sales/invoices" params={filters} page={res.page} pageSize={res.pageSize} total={res.total} />
-      </Card>
+      </TableCard>
     </>
   );
 }

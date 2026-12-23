@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { Badge, Card, CardBody, CardHeader, EmptyRow, StatCard, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { CalendarDays, History, Layers, LineChart as LineChartIcon, Trophy } from "lucide-react";
+import { Alert, Badge, Card, CardBody, CardFooter, EmptyRow, EmptyState, StatCard, Table, TBody, TD, TH, THead, TR, tabClass } from "@/components/ui";
 import type { Breakdowns, DimensionRow } from "@/lib/forecasting/data";
 import { MODEL_LABELS } from "@/lib/forecasting/models";
 import { monthLabel, monthShort, type Season } from "@/lib/forecasting/months";
 import type { ForecastRun, ModelRow } from "@/lib/forecasting/run";
 import { formatDateTime } from "@/lib/dates";
 import { formatINR, formatNumber } from "@/lib/money";
-import { BarChart } from "./BarChart";
+import { BarChart, type BarShade } from "./BarChart";
 import { LineChart, MODEL_COLORS } from "./LineChart";
 
 export const SEASON_COLORS: Record<Season, string> = { Kharif: "#478a38", Rabi: "#0284c7", Zaid: "#d97706" };
@@ -29,7 +30,9 @@ const SEGMENT_LABELS: Record<string, string> = {
 };
 
 const n1 = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "-" : formatNumber(v, 1));
+const signed = (v: number) => (v > 0 ? `+${n1(v)}` : n1(v));
 const pct = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "n/a" : `${formatNumber(v, 1)}%`);
+const shortModel = (m: { model: string }) => (m.model === "holt_winters" ? "Holt-Winters" : m.model.toUpperCase());
 
 function paramSummary(m: ModelRow): string {
   const skip = new Set(["sse", "aicc", "seasonal", "p", "d", "q", "P", "D", "Q", "period", "order", "seasonalOrder", "fallback"]);
@@ -41,6 +44,34 @@ function paramSummary(m: ModelRow): string {
 }
 
 export type ViewRun = ForecastRun & { runId?: number; runAt?: string; runByName?: string | null };
+
+/** Value with a tiny bar underneath. Bars are relative to the worst model, so a shorter bar is a smaller error. */
+function ErrorCell({ text, value, max, best }: { text: string; value: number | null; max: number; best: boolean }) {
+  const w = value !== null && Number.isFinite(value) && max > 0 ? Math.max(4, Math.min(100, (value / max) * 100)) : 0;
+  return (
+    <TD numeric>
+      <div className="flex flex-col items-end gap-1">
+        <span className={best ? "font-semibold text-ink" : undefined}>{text}</span>
+        <span aria-hidden className="block h-1 w-16 overflow-hidden rounded-full bg-stone-100">
+          {w > 0 && <span className={`block h-full rounded-full ${best ? "bg-brand-500" : "bg-stone-300"}`} style={{ width: `${w}%` }} />}
+        </span>
+      </div>
+    </TD>
+  );
+}
+
+function ShareCell({ share }: { share: number }) {
+  return (
+    <TD numeric>
+      <div className="flex items-center justify-end gap-2">
+        <span>{formatNumber(share * 100, 1)}%</span>
+        <span aria-hidden className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-stone-100 sm:block">
+          <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.min(100, Math.max(0, share * 100))}%` }} />
+        </span>
+      </div>
+    </TD>
+  );
+}
 
 export function ForecastView({
   run,
@@ -61,9 +92,11 @@ export function ForecastView({
   if (hist.values.length === 0 || !sel) {
     return (
       <Card>
-        <CardBody>
-          <p className="text-sm text-stone-600">{run.warning ?? "No sales history for this selection yet."}</p>
-        </CardBody>
+        <EmptyState
+          icon={<LineChartIcon />}
+          title="No forecast for this selection"
+          description={run.warning ?? "There is no sales history to forecast from yet. Pick another category or product, or record invoices first."}
+        />
       </Card>
     );
   }
@@ -84,193 +117,239 @@ export function ForecastView({
   const ho = run.holdout;
   const hoPred = sel.holdout;
 
+  const BIG = 1e12;
+  const ranked = [...run.models].sort(
+    (a, b) => (a.selected ? -1 : b.selected ? 1 : 0) || Number(b.available) - Number(a.available) || (a.rmse ?? BIG) - (b.rmse ?? BIG) || (a.mae ?? BIG) - (b.mae ?? BIG),
+  );
+  const maxOf = (pick: (m: ModelRow) => number | null) => Math.max(0, ...run.models.map((m) => pick(m)).filter((v): v is number => v !== null && Number.isFinite(v)));
+  const maxMae = maxOf((m) => m.mae);
+  const maxRmse = maxOf((m) => m.rmse);
+  const maxMape = maxOf((m) => m.mape);
+  const minOf = (pick: (m: ModelRow) => number | null) => Math.min(...run.models.filter((m) => m.available).map((m) => pick(m)).filter((v): v is number => v !== null && Number.isFinite(v)));
+  const bestMae = minOf((m) => m.mae);
+  const bestRmse = minOf((m) => m.rmse);
+  const bestMape = minOf((m) => m.mape);
+
+  const shade: BarShade[] = [];
+  const spans: { from: number; to: number; season: Season }[] = [];
+  profile.forEach((p, i) => {
+    const last = spans[spans.length - 1];
+    if (last && last.season === p.season && last.to === i - 1) last.to = i;
+    else spans.push({ from: i, to: i, season: p.season });
+  });
+  for (const s of spans) shade.push({ from: s.from, to: s.to, color: SEASON_COLORS[s.season], label: s.to > s.from ? s.season : undefined });
+  const peak = profile.reduce<(typeof profile)[number] | null>((best, p) => (!best || p.avg > best.avg ? p : best), null);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {preview && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Preview only: this forecast has not been saved. Press &quot;Run forecast&quot; to store it in the run history.
-        </p>
+        <Alert tone="warning" title="Preview only">
+          This forecast has not been saved. Press &quot;Run forecast&quot; to store it in the run history.
+        </Alert>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Best model" value={<span className="text-lg">{MODEL_LABELS[sel.model]}</span>} hint={`RMSE ${n1(sel.rmse)} units / month`} />
-        <StatCard label="Next month" value={n1(fc[0])} hint={`${monthLabel(run.futureMonths[0])}, units`} />
-        <StatCard label={`Next ${run.horizon} month${run.horizon > 1 ? "s" : ""}`} value={n1(total)} hint="total units" />
-        <StatCard label="History used" value={`${nh} months`} hint={`${monthLabel(hist.months[0])} to ${monthLabel(hist.months[nh - 1])}`} />
+        <StatCard icon={<Trophy />} iconTone="success" label="Best model" value={<span className="text-lg">{MODEL_LABELS[sel.model]}</span>} hint={`RMSE ${n1(sel.rmse)} units / month`} />
+        <StatCard icon={<CalendarDays />} iconTone="info" label="Next month" value={n1(fc[0])} hint={`${monthLabel(run.futureMonths[0])}, units`} />
+        <StatCard icon={<Layers />} iconTone="earth" label={`Next ${run.horizon} month${run.horizon > 1 ? "s" : ""}`} value={n1(total)} hint="total units" />
+        <StatCard icon={<History />} iconTone="neutral" label="History used" value={`${nh} months`} hint={`${monthLabel(hist.months[0])} to ${monthLabel(hist.months[nh - 1])}`} />
       </div>
 
-      <Card>
-        <CardHeader title="Sales history and forecast (units per month)" />
-        <CardBody>
-          <LineChart
-            ariaLabel="Monthly units sold with forecast"
-            labels={labels}
-            forecastFrom={nh}
-            series={[
-              { name: "Actual units", color: "#36702b", values: actualSeries },
-              { name: `Forecast (${MODEL_LABELS[sel.model]})`, color: "#a8793f", values: fcSeries, dashed: true, markers: false, width: 2.5 },
-            ]}
-            band={{ lower, upper, color: "#a8793f", label: `Forecast +/- RMSE (${n1(rmse)}); indicative, not a confidence interval` }}
-          />
-        </CardBody>
+      <Card
+        title="Sales history and forecast"
+        description={`Units per month. The solid line is actual sales; the dashed line is the ${MODEL_LABELS[sel.model]} forecast with a soft range around it.`}
+        actions={preview ? <Badge tone="warning">Preview</Badge> : run.runId ? <Badge tone="neutral">Run #{run.runId}</Badge> : undefined}
+      >
+        <LineChart
+          ariaLabel="Monthly units sold with forecast"
+          height={340}
+          labels={labels}
+          forecastFrom={nh}
+          series={[
+            { name: "Actual units", color: "#127a4b", values: actualSeries },
+            { name: `Forecast (${MODEL_LABELS[sel.model]})`, color: "#a8793f", values: fcSeries, dashed: true, markers: false, width: 2.5 },
+          ]}
+          band={{ lower, upper, color: "#a8793f", label: `Forecast +/- RMSE (${n1(rmse)}); indicative, not a confidence interval` }}
+        />
       </Card>
 
-      <Card>
-        <CardHeader title="Model comparison (rolling-origin hold-out)" />
-        <div className="px-5 pb-1 pt-3 text-xs text-stone-500">
-          Each model is trained on earlier months only and tested on the next {run.cv.testSize} months
-          {run.cv.folds > 1 ? `, repeated for ${run.cv.folds} rolling origins` : ""}; errors are pooled. The model with the lowest RMSE (ties: MAE) is selected.
-          MAPE ignores months with zero sales; sMAPE counts them.
+      <Card className="overflow-hidden">
+        <div className="border-b border-line-soft px-5 py-3.5">
+          <h2 className="text-section text-ink">Model comparison</h2>
+          <p className="mt-0.5 max-w-4xl text-small text-muted">
+            Each model is trained on earlier months only and tested on the next {run.cv.testSize} months
+            {run.cv.folds > 1 ? `, repeated for ${run.cv.folds} rolling origins` : ""}; errors are pooled. The lowest RMSE wins (ties: MAE). Shorter bars mean smaller errors. MAPE ignores
+            months with zero sales; sMAPE counts them.
+          </p>
         </div>
         <Table>
           <THead>
-            <TR className="hover:bg-transparent">
+            <tr>
+              <TH className="w-12">Rank</TH>
               <TH>Model</TH>
-              <TH className="text-right">MAE</TH>
-              <TH className="text-right">RMSE</TH>
-              <TH className="text-right">MAPE</TH>
-              <TH className="text-right">sMAPE</TH>
+              <TH numeric>MAE</TH>
+              <TH numeric>RMSE</TH>
+              <TH numeric>MAPE</TH>
+              <TH numeric>sMAPE</TH>
               <TH>Fitted parameters</TH>
-            </TR>
+            </tr>
           </THead>
           <TBody>
-            {run.models.map((m) => (
-              <TR key={m.model} className={m.selected ? "bg-brand-50 font-medium" : undefined}>
+            {ranked.map((m, idx) => (
+              <TR key={m.model} className={m.selected ? "bg-brand-50/70" : undefined}>
+                <TD className={`tabular-nums text-muted ${m.selected ? "shadow-[inset_3px_0_0_0_#127a4b]" : ""}`}>{m.available && m.rmse !== null ? idx + 1 : "-"}</TD>
                 <TD>
-                  <span className="inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: MODEL_COLORS[m.model] }} />{" "}
-                  {m.label} {m.selected && <Badge tone="green">Selected</Badge>}
-                  {!m.available && <span className="ml-2 text-xs font-normal text-stone-500">unavailable: {m.note ?? "not enough data"}</span>}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span aria-hidden className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: MODEL_COLORS[m.model] }} />
+                    <span className={m.selected ? "font-semibold text-ink" : "font-medium text-ink"}>{m.label}</span>
+                    {m.selected && (
+                      <Badge tone="success" size="sm">
+                        Best model
+                      </Badge>
+                    )}
+                  </div>
+                  {!m.available && <div className="mt-0.5 text-small text-muted">Unavailable: {m.note ?? "not enough data"}</div>}
                 </TD>
-                <TD className="text-right tabular-nums">{n1(m.mae)}</TD>
-                <TD className="text-right tabular-nums">{n1(m.rmse)}</TD>
-                <TD className="text-right tabular-nums">{pct(m.mape)}</TD>
-                <TD className="text-right tabular-nums">{pct(m.smape)}</TD>
-                <TD className="max-w-xs text-xs font-normal text-stone-600">{m.available ? paramSummary(m) : "-"}</TD>
+                <ErrorCell text={n1(m.mae)} value={m.mae} max={maxMae} best={m.available && m.mae === bestMae} />
+                <ErrorCell text={n1(m.rmse)} value={m.rmse} max={maxRmse} best={m.available && m.rmse === bestRmse} />
+                <ErrorCell text={pct(m.mape)} value={m.mape} max={maxMape} best={m.available && m.mape === bestMape} />
+                <TD numeric>{pct(m.smape)}</TD>
+                <TD className="min-w-48 max-w-xs text-small text-muted">{m.available ? paramSummary(m) : "-"}</TD>
               </TR>
             ))}
           </TBody>
         </Table>
-        <CardBody>
-          <BarChart
-            ariaLabel="RMSE by model"
-            height={200}
-            bars={run.models
-              .filter((m) => m.rmse !== null)
-              .map((m) => ({ label: m.model === "holt_winters" ? "Holt-W." : m.model.toUpperCase(), value: m.rmse as number, color: MODEL_COLORS[m.model], highlight: m.selected, title: `${m.label}: RMSE ${n1(m.rmse)}` }))}
-          />
-          <p className="mt-1 text-center text-xs text-stone-500">RMSE per model (lower is better)</p>
-        </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader title="Forecast by month" />
+      <Card className="overflow-hidden">
+        <div className="border-b border-line-soft px-5 py-3.5">
+          <h2 className="text-section text-ink">Forecast by month</h2>
+          <p className="mt-0.5 text-small text-muted">Units per month from the selected model, with the other models for comparison.</p>
+        </div>
         <Table>
           <THead>
-            <TR className="hover:bg-transparent">
+            <tr>
               <TH>Month</TH>
-              <TH className="text-right">Selected ({MODEL_LABELS[sel.model]})</TH>
+              <TH numeric>Selected ({MODEL_LABELS[sel.model]})</TH>
               {others.filter((m) => !m.selected).map((m) => (
-                <TH key={m.model} className="text-right">{m.model === "holt_winters" ? "Holt-Winters" : m.model.toUpperCase()}</TH>
+                <TH key={m.model} numeric>
+                  {shortModel(m)}
+                </TH>
               ))}
-            </TR>
+            </tr>
           </THead>
           <TBody>
             {run.futureMonths.map((mo, i) => (
               <TR key={mo}>
                 <TD>{monthLabel(mo)}</TD>
-                <TD className="text-right font-semibold tabular-nums">{n1(fc[i])}</TD>
+                <TD numeric className="font-semibold text-ink">
+                  {n1(fc[i])}
+                </TD>
                 {others.filter((m) => !m.selected).map((m) => (
-                  <TD key={m.model} className="text-right tabular-nums text-stone-600">{n1(m.forecast![i])}</TD>
+                  <TD key={m.model} numeric className="text-muted">
+                    {n1(m.forecast![i])}
+                  </TD>
                 ))}
               </TR>
             ))}
-            <TR className="bg-stone-50 font-semibold hover:bg-stone-50">
+            <TR className="bg-surface-2 font-semibold">
               <TD>Total</TD>
-              <TD className="text-right tabular-nums">{n1(total)}</TD>
+              <TD numeric>{n1(total)}</TD>
               {others.filter((m) => !m.selected).map((m) => (
-                <TD key={m.model} className="text-right tabular-nums">{n1(m.forecast!.reduce((a, b) => a + b, 0))}</TD>
+                <TD key={m.model} numeric>
+                  {n1(m.forecast!.reduce((a, b) => a + b, 0))}
+                </TD>
               ))}
             </TR>
           </TBody>
         </Table>
       </Card>
 
-      <Card>
-        <CardHeader title="Seasonal pattern: average units per calendar month" />
-        <CardBody>
-          <BarChart
-            ariaLabel="Average units sold per calendar month"
-            bars={profile.map((p) => ({ label: p.label, value: p.avg, color: SEASON_COLORS[p.season], title: `${p.label} (${p.season}): average ${n1(p.avg)} over ${p.occurrences} year(s)` }))}
-            legend={[
-              { label: "Kharif (Jun-Oct)", color: SEASON_COLORS.Kharif },
-              { label: "Rabi (Nov-Mar)", color: SEASON_COLORS.Rabi },
-              { label: "Zaid (Apr-May)", color: SEASON_COLORS.Zaid },
-            ]}
-          />
-        </CardBody>
+      <Card
+        title="Seasonal pattern"
+        description={`Average units per calendar month across all years of history.${peak ? ` Busiest month: ${peak.label} (${n1(peak.avg)} units on average).` : ""}`}
+      >
+        <BarChart
+          ariaLabel="Average units sold per calendar month"
+          shade={shade}
+          bars={profile.map((p) => ({ label: p.label, value: p.avg, color: SEASON_COLORS[p.season], title: `${p.label} (${p.season}): average ${n1(p.avg)} over ${p.occurrences} year(s)` }))}
+          legend={[
+            { label: "Kharif (Jun-Oct)", color: SEASON_COLORS.Kharif },
+            { label: "Rabi (Nov-Mar)", color: SEASON_COLORS.Rabi },
+            { label: "Zaid (Apr-May)", color: SEASON_COLORS.Zaid },
+          ]}
+        />
       </Card>
 
       {ho.actual.length > 0 && hoPred && (
-        <Card>
-          <CardHeader title={`Actual vs predicted: last ${ho.actual.length} months (hold-out, not seen by the model)`} />
+        <Card className="overflow-hidden">
+          <div className="border-b border-line-soft px-5 py-3.5">
+            <h2 className="text-section text-ink">Actual vs predicted</h2>
+            <p className="mt-0.5 text-small text-muted">The last {ho.actual.length} months were held out: the model predicted them without seeing them.</p>
+          </div>
           <CardBody>
             <LineChart
               ariaLabel="Actual versus predicted units in the hold-out window"
               height={240}
               labels={ho.months.map(monthShort)}
               series={[
-                { name: "Actual", color: "#36702b", values: ho.actual, markers: true },
+                { name: "Actual", color: "#127a4b", values: ho.actual, markers: true },
                 { name: `Predicted (${MODEL_LABELS[sel.model]})`, color: "#a8793f", values: hoPred, dashed: true, markers: true },
               ]}
             />
           </CardBody>
-          <Table>
+          <Table dense>
             <THead>
-              <TR className="hover:bg-transparent">
+              <tr>
                 <TH>Month</TH>
-                <TH className="text-right">Actual</TH>
-                <TH className="text-right">Predicted</TH>
-                <TH className="text-right">Error</TH>
+                <TH numeric>Actual</TH>
+                <TH numeric>Predicted</TH>
+                <TH numeric>Error</TH>
                 {others.filter((m) => !m.selected && m.holdout).map((m) => (
-                  <TH key={m.model} className="text-right">{m.model === "holt_winters" ? "Holt-Winters" : m.model.toUpperCase()}</TH>
+                  <TH key={m.model} numeric>
+                    {shortModel(m)}
+                  </TH>
                 ))}
-              </TR>
+              </tr>
             </THead>
             <TBody>
               {ho.months.map((mo, i) => (
                 <TR key={mo}>
                   <TD>{monthLabel(mo)}</TD>
-                  <TD className="text-right tabular-nums">{n1(ho.actual[i])}</TD>
-                  <TD className="text-right tabular-nums">{n1(hoPred[i])}</TD>
-                  <TD className="text-right tabular-nums">{n1(hoPred[i] - ho.actual[i])}</TD>
+                  <TD numeric>{n1(ho.actual[i])}</TD>
+                  <TD numeric>{n1(hoPred[i])}</TD>
+                  <TD numeric className={hoPred[i] - ho.actual[i] === 0 ? "text-muted" : hoPred[i] > ho.actual[i] ? "text-warning-ink" : "text-info-ink"}>
+                    {signed(hoPred[i] - ho.actual[i])}
+                  </TD>
                   {others.filter((m) => !m.selected && m.holdout).map((m) => (
-                    <TD key={m.model} className="text-right tabular-nums text-stone-600">{n1(m.holdout![i])}</TD>
+                    <TD key={m.model} numeric className="text-muted">
+                      {n1(m.holdout![i])}
+                    </TD>
                   ))}
                 </TR>
               ))}
             </TBody>
           </Table>
+          <CardFooter>Error is predicted minus actual: positive means the model over-forecast.</CardFooter>
         </Card>
       )}
 
-      <Card>
-        <CardHeader title="Sales breakdown (units, history to last complete month)" />
-        <div className="flex flex-wrap gap-1 border-b border-stone-100 px-5 py-2">
+      <Card className="overflow-hidden">
+        <div className="px-5 pt-3.5">
+          <h2 className="text-section text-ink">Sales breakdown</h2>
+          <p className="mt-0.5 text-small text-muted">Units sold from invoices, history up to the last complete month.</p>
+        </div>
+        <nav aria-label="Breakdown" className="mt-2 flex gap-1 overflow-x-auto border-b border-line px-3">
           {TABS.map((t) => (
-            <Link
-              key={t.key}
-              href={tabHref(t.key)}
-              scroll={false}
-              className={`rounded-full px-3 py-1 text-sm ${tab === t.key ? "bg-brand-600 text-white" : "text-stone-600 hover:bg-stone-100"}`}
-            >
+            <Link key={t.key} href={tabHref(t.key)} scroll={false} aria-current={tab === t.key ? "page" : undefined} className={tabClass(tab === t.key, "underline")}>
               {t.label}
             </Link>
           ))}
-        </div>
+        </nav>
         <BreakdownTable tab={tab} b={breakdowns} />
       </Card>
 
-      <p className="text-xs text-stone-500">
+      <p className="text-small text-muted">
         {run.runId ? `Saved run #${run.runId}${run.runAt ? ` on ${formatDateTime(run.runAt)}` : ""}${run.runByName ? ` by ${run.runByName}` : ""}. ` : ""}
         Models are simplified from-scratch implementations (not statsmodels); ARIMA/SARIMA are fitted by conditional sum of squares.
       </p>
@@ -282,21 +361,21 @@ function DimensionTable({ rows, label, labelFn }: { rows: DimensionRow[]; label:
   return (
     <Table>
       <THead>
-        <TR className="hover:bg-transparent">
+        <tr>
           <TH>{label}</TH>
-          <TH className="text-right">Units</TH>
-          <TH className="text-right">Share</TH>
-          <TH className="text-right">Revenue (taxable)</TH>
-        </TR>
+          <TH numeric>Units</TH>
+          <TH numeric>Share</TH>
+          <TH numeric>Revenue (taxable)</TH>
+        </tr>
       </THead>
       <TBody>
-        {rows.length === 0 && <EmptyRow cols={4} />}
+        {rows.length === 0 && <EmptyRow cols={4} title="No sales in this breakdown">Nothing was invoiced for this selection in the history window.</EmptyRow>}
         {rows.map((r) => (
           <TR key={r.label}>
             <TD>{labelFn ? labelFn(r.label) : r.label}</TD>
-            <TD className="text-right tabular-nums">{formatNumber(r.units)}</TD>
-            <TD className="text-right tabular-nums">{formatNumber(r.share * 100, 1)}%</TD>
-            <TD className="text-right tabular-nums">{formatINR(r.revenue)}</TD>
+            <TD numeric>{formatNumber(r.units)}</TD>
+            <ShareCell share={r.share} />
+            <TD numeric>{formatINR(r.revenue)}</TD>
           </TR>
         ))}
       </TBody>
@@ -309,22 +388,25 @@ function BreakdownTable({ tab, b }: { tab: string; b: Breakdowns }) {
     return (
       <Table>
         <THead>
-          <TR className="hover:bg-transparent">
+          <tr>
             <TH>Season</TH>
             <TH>Months</TH>
-            <TH className="text-right">Total units</TH>
-            <TH className="text-right">Avg units / month</TH>
-            <TH className="text-right">Share</TH>
-          </TR>
+            <TH numeric>Total units</TH>
+            <TH numeric>Avg units / month</TH>
+            <TH numeric>Share</TH>
+          </tr>
         </THead>
         <TBody>
           {b.bySeason.map((s) => (
             <TR key={s.season}>
-              <TD><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: SEASON_COLORS[s.season] }} />{s.season}</TD>
+              <TD>
+                <span aria-hidden className="mr-2 inline-block size-2.5 rounded-full align-middle" style={{ background: SEASON_COLORS[s.season] }} />
+                {s.season}
+              </TD>
               <TD>{s.months}</TD>
-              <TD className="text-right tabular-nums">{formatNumber(s.total)}</TD>
-              <TD className="text-right tabular-nums">{n1(s.avgPerMonth)}</TD>
-              <TD className="text-right tabular-nums">{formatNumber(s.share * 100, 1)}%</TD>
+              <TD numeric>{formatNumber(s.total)}</TD>
+              <TD numeric>{n1(s.avgPerMonth)}</TD>
+              <ShareCell share={s.share} />
             </TR>
           ))}
         </TBody>
@@ -335,21 +417,21 @@ function BreakdownTable({ tab, b }: { tab: string; b: Breakdowns }) {
     return (
       <Table>
         <THead>
-          <TR className="hover:bg-transparent">
+          <tr>
             <TH>Year</TH>
-            <TH className="text-right">Months of data</TH>
-            <TH className="text-right">Total units</TH>
-            <TH className="text-right">Avg units / month</TH>
-          </TR>
+            <TH numeric>Months of data</TH>
+            <TH numeric>Total units</TH>
+            <TH numeric>Avg units / month</TH>
+          </tr>
         </THead>
         <TBody>
-          {b.byYear.length === 0 && <EmptyRow cols={4} />}
+          {b.byYear.length === 0 && <EmptyRow cols={4} title="No yearly totals">There is no sales history for this selection.</EmptyRow>}
           {b.byYear.map((y) => (
             <TR key={y.year}>
               <TD>{y.year}</TD>
-              <TD className="text-right tabular-nums">{y.months}</TD>
-              <TD className="text-right tabular-nums">{formatNumber(y.total)}</TD>
-              <TD className="text-right tabular-nums">{n1(y.avgPerMonth)}</TD>
+              <TD numeric>{y.months}</TD>
+              <TD numeric>{formatNumber(y.total)}</TD>
+              <TD numeric>{n1(y.avgPerMonth)}</TD>
             </TR>
           ))}
         </TBody>
@@ -361,22 +443,25 @@ function BreakdownTable({ tab, b }: { tab: string; b: Breakdowns }) {
   return (
     <Table>
       <THead>
-        <TR className="hover:bg-transparent">
+        <tr>
           <TH>Month</TH>
           <TH>Season</TH>
-          <TH className="text-right">Total units</TH>
-          <TH className="text-right">Years of data</TH>
-          <TH className="text-right">Avg units</TH>
-        </TR>
+          <TH numeric>Total units</TH>
+          <TH numeric>Years of data</TH>
+          <TH numeric>Avg units</TH>
+        </tr>
       </THead>
       <TBody>
         {b.byMonth.map((m) => (
           <TR key={m.month}>
             <TD>{m.label}</TD>
-            <TD>{m.season}</TD>
-            <TD className="text-right tabular-nums">{formatNumber(m.total)}</TD>
-            <TD className="text-right tabular-nums">{m.occurrences}</TD>
-            <TD className="text-right tabular-nums">{n1(m.avg)}</TD>
+            <TD>
+              <span aria-hidden className="mr-2 inline-block size-2 rounded-full align-middle" style={{ background: SEASON_COLORS[m.season] }} />
+              {m.season}
+            </TD>
+            <TD numeric>{formatNumber(m.total)}</TD>
+            <TD numeric>{m.occurrences}</TD>
+            <TD numeric>{n1(m.avg)}</TD>
           </TR>
         ))}
       </TBody>

@@ -1,26 +1,358 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. See docs/UI-KIT.md.
+ * Semantic utilities: bg-canvas bg-surface bg-surface-2 border-line text-ink text-muted text-faint bg-accent text-accent
+ * Tones: bg-success-soft text-success-ink (success | warning | danger | info | neutral | earth)
+ * Legacy names (brand-*, stone-*, earth-*) are kept and re-pointed to the new palette.
+ */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-  --color-brand-50: #f0f7ee;
-  --color-brand-100: #dcecd6;
-  --color-brand-200: #b9d9ae;
-  --color-brand-300: #8fc07f;
-  --color-brand-400: #66a554;
-  --color-brand-500: #478a38;
-  --color-brand-600: #36702b;
-  --color-brand-700: #2c5a25;
-  --color-brand-800: #264923;
-  --color-brand-900: #1f3c1e;
-  --color-earth-50: #faf6f0;
-  --color-earth-100: #f1e8d9;
-  --color-earth-200: #e2d0b3;
+  /* Typography */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-title--letter-spacing: -0.022em;
+  --text-title--font-weight: 600;
+  --text-section: 0.9375rem;
+  --text-section--line-height: 1.375rem;
+  --text-section--letter-spacing: -0.006em;
+  --text-section--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+  --text-small: 0.78125rem;
+  --text-small--line-height: 1.125rem;
+  --text-label: 0.75rem;
+  --text-label--line-height: 1rem;
+  --text-label--font-weight: 500;
+  --text-kpi: 1.625rem;
+  --text-kpi--line-height: 2rem;
+  --text-kpi--letter-spacing: -0.025em;
+  --text-kpi--font-weight: 600;
+
+  /* Brand: deep emerald / agri green. 600 is the accent. */
+  --color-brand-50: #eefaf3;
+  --color-brand-100: #d5f1e2;
+  --color-brand-200: #aee3c8;
+  --color-brand-300: #78cda6;
+  --color-brand-400: #3fb283;
+  --color-brand-500: #1c9565;
+  --color-brand-600: #127a4b;
+  --color-brand-700: #0f623d;
+  --color-brand-800: #0e4e33;
+  --color-brand-900: #0c412b;
+  --color-brand-950: #062a1c;
+
+  /* Dark ink-green used by the sidebar and brand panels */
+  --color-ink-950: #08120d;
+  --color-ink-900: #0b1812;
+  --color-ink-800: #0e1d17;
+  --color-ink-700: #14291f;
+  --color-ink-600: #1b3829;
+  --color-ink-500: #2a4d3a;
+
+  /* Warm-neutral scale (green tinted). Overrides Tailwind stone so legacy pages follow the theme. */
+  --color-stone-50: #f8f9f6;
+  --color-stone-100: #f0f2ed;
+  --color-stone-200: #e6e8e2;
+  --color-stone-300: #d4d8cf;
+  --color-stone-400: #9ba296;
+  --color-stone-500: #687064;
+  --color-stone-600: #50584d;
+  --color-stone-700: #3a423a;
+  --color-stone-800: #262d27;
+  --color-stone-900: #161c17;
+  --color-stone-950: #0c110e;
+
+  --color-earth-50: #faf6ee;
+  --color-earth-100: #f3ebdc;
+  --color-earth-200: #e6d5b4;
   --color-earth-500: #a8793f;
   --color-earth-700: #6f4d28;
+
+  /* Semantic surfaces */
+  --color-canvas: #f5f6f3;
+  --color-surface: #ffffff;
+  --color-surface-2: #fafbf9;
+  --color-surface-hover: #f7f9f5;
+  --color-line: #e6e8e2;
+  --color-line-soft: #eff1ec;
+  --color-line-strong: #d4d8cf;
+  --color-ink: #161c17;
+  --color-muted: #687064;
+  --color-faint: #8a9186;
+  --color-accent: #127a4b;
+  --color-accent-hover: #0f623d;
+  --color-accent-soft: #eefaf3;
+  --color-accent-ink: #0e4e33;
+
+  /* Status tones (desaturated) */
+  --color-success: #1c9565;
+  --color-success-soft: #e4f4ec;
+  --color-success-ink: #0e6b42;
+  --color-warning: #d9930d;
+  --color-warning-soft: #fcf1d9;
+  --color-warning-ink: #8a5a07;
+  --color-danger: #d64557;
+  --color-danger-soft: #fbe9ea;
+  --color-danger-ink: #a12a3a;
+  --color-info: #2a8b98;
+  --color-info-soft: #e1f1f3;
+  --color-info-ink: #1b5f69;
+  --color-neutral: #99a093;
+  --color-neutral-soft: #eef0ea;
+  --color-neutral-ink: #4a5247;
+  --color-earth: #b98746;
+  --color-earth-soft: #f3ebdc;
+  --color-earth-ink: #7a5426;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 24px;
+
+  /* Shadows: tinted with the dark green, never black */
+  --shadow-xs: 0 1px 1px rgb(14 38 27 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(14 38 27 / 0.05), 0 1px 1px rgb(14 38 27 / 0.03);
+  --shadow-md: 0 4px 12px -2px rgb(14 38 27 / 0.08), 0 2px 4px -2px rgb(14 38 27 / 0.05);
+  --shadow-lg: 0 12px 28px -6px rgb(14 38 27 / 0.14), 0 4px 8px -4px rgb(14 38 27 / 0.06);
+  --shadow-xl: 0 24px 56px -12px rgb(14 38 27 / 0.22), 0 8px 16px -8px rgb(14 38 27 / 0.08);
+
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 0.7, 0.2, 1) backwards;
+  --animate-fade-in: fade-in 0.18s ease-out backwards;
+  --animate-pop-in: pop-in 0.2s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+  --animate-slide-in-right: slide-in-right 0.26s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+  --animate-slide-in-left: slide-in-left 0.24s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slide-in-right {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes slide-in-left {
+    from { transform: translateX(-24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+}
+
+:root {
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
+  --topbar-h: 56px;
+  --ring: 0 0 0 3px rgb(18 122 75 / 0.18);
+  color-scheme: light;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 5rem;
 }
 
 body {
   font-family: var(--font-sans);
-  background: #f7f8f5;
-  color: #1c2418;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-brand-200);
+  color: var(--color-brand-950);
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* Numbers line up in every right-aligned table column and KPI. */
+td.text-right, th.text-right, .tnum, .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-stone-300) transparent;
+}
+
+@layer base {
+  /* A bare `grid` has one auto column that grows to its widest child (wide tables); pin it to the container. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@layer components {
+  /* ---------- Table ---------- */
+  .tbl {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+    font-size: 0.875rem;
+  }
+  .tbl th {
+    padding: 0.625rem 1rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    color: var(--color-muted);
+    white-space: nowrap;
+    background: var(--color-surface-2);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .tbl td {
+    padding: 0.75rem 1rem;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--color-line-soft);
+  }
+  .tbl tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .tbl[data-dense] td {
+    padding-block: 0.4rem;
+  }
+  .tbl[data-dense] th {
+    padding-block: 0.45rem;
+  }
+  .tbl tbody tr {
+    transition: background-color 0.15s;
+  }
+  .tbl tbody tr:hover td {
+    background: var(--color-surface-hover);
+  }
+  .tbl[data-sticky] th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .tbl [data-align="right"] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .tbl [data-align="center"] {
+    text-align: center;
+  }
+  .tbl tr[data-link] {
+    cursor: pointer;
+  }
+
+  /* ---------- Skeleton shimmer ---------- */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--color-stone-100);
+    border-radius: 8px;
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent);
+    animation: shimmer 1.4s infinite;
+  }
+
+  /* ---------- Page entrance: children fade up in sequence ---------- */
+  .page-enter > * {
+    animation: fade-up 0.5s cubic-bezier(0.22, 0.7, 0.2, 1) backwards;
+  }
+  .page-enter > *:nth-child(1) { animation-delay: 0ms; }
+  .page-enter > *:nth-child(2) { animation-delay: 50ms; }
+  .page-enter > *:nth-child(3) { animation-delay: 100ms; }
+  .page-enter > *:nth-child(4) { animation-delay: 150ms; }
+  .page-enter > *:nth-child(5) { animation-delay: 200ms; }
+  .page-enter > *:nth-child(6) { animation-delay: 240ms; }
+  .page-enter > *:nth-child(n + 7) { animation-delay: 280ms; }
+
+  /* ---------- Chart hover helpers (pure CSS, used by server-rendered SVG charts) ---------- */
+  .chart-col .chart-guide {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .chart-col:hover .chart-guide {
+    opacity: 1;
+  }
+  .chart-bar {
+    transition: opacity 0.15s, filter 0.15s;
+  }
+  .chart-bar:hover {
+    filter: brightness(1.08) saturate(1.1);
+  }
+
+  /* ---------- Branded grain overlay (login panel) ---------- */
+  .grain::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.18;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  .select-chevron {
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23687064' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 1rem;
+  }
+}
+
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .skeleton::after {
+    display: none;
+  }
+}
+
+/* The app chrome never prints; document pages add their own tweaks on top. */
+@media print {
+  [data-shell-chrome], aside, header, nav {
+    display: none !important;
+  }
+  [data-shell-body] {
+    display: block !important;
+    padding: 0 !important;
+  }
+  body {
+    background: #fff !important;
+  }
+  .page-enter > * {
+    animation: none !important;
+  }
 }

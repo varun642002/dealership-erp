@@ -1,4 +1,3 @@
-import { PageHeader } from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
 import { all, getDb } from "@/lib/db";
 import { ROLES } from "@/lib/permissions";
@@ -13,9 +12,6 @@ export default async function UsersPage() {
     "SELECT id, name, email, role, active, must_change_pw, last_login_at, locked_until FROM users ORDER BY active DESC, name",
   );
   return (
-    <>
-      <PageHeader title="Users & roles" description="Create staff accounts, assign roles, reset passwords and deactivate access." />
-      <UsersManager users={users} meId={me.id} roles={[...ROLES]} />
-    </>
+    <UsersManager users={users} meId={me.id} roles={[...ROLES]} />
   );
 }

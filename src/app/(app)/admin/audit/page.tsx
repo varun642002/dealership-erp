@@ -1,9 +1,31 @@
-import Link from "next/link";
-import { Badge, Button, Card, EmptyRow, Input, Select, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
-import { PageHeader } from "@/components/ui";
+import { Fragment } from "react";
+import { ScrollText } from "lucide-react";
+import {
+  Avatar,
+  Badge,
+  Button,
+  ButtonLink,
+  EmptyRow,
+  FilterBar,
+  FilterChip,
+  FilterSelect,
+  Input,
+  PageHeader,
+  Pagination,
+  ResultCount,
+  SearchInput,
+  Table,
+  TableCard,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  type Tone,
+} from "@/components/ui";
 import { requirePerm } from "@/lib/auth";
 import { all, get, getDb, type SqlValue } from "@/lib/db";
-import { formatDateTime } from "@/lib/dates";
+import { formatDate, localDateOf } from "@/lib/dates";
 
 export const metadata = { title: "Audit log" };
 
@@ -57,39 +79,61 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const users = all<{ id: number; name: string }>(db, "SELECT id, name FROM users ORDER BY name");
   const entities = all<{ entity: string }>(db, "SELECT DISTINCT entity FROM audit_log WHERE entity IS NOT NULL ORDER BY entity");
 
-  const qs = (p: number) => {
+  const chipHref = (patch: Partial<SP>) => {
     const u = new URLSearchParams();
-    for (const [k, v] of Object.entries({ ...sp, page: String(p) })) if (v) u.set(k, v);
-    return `/admin/audit?${u.toString()}`;
+    for (const [k, v] of Object.entries({ ...sp, page: undefined, ...patch })) if (v) u.set(k, v);
+    const q = u.toString();
+    return q ? `/admin/audit?${q}` : "/admin/audit";
   };
+  const filtered = Boolean(sp.user || sp.entity || sp.action || sp.from || sp.to);
 
   return (
     <>
-      <PageHeader title="Audit log" description={`${total} entries. Append-only record of who did what.`} />
-      <Card className="mb-4 p-4">
-        <form method="get" className="grid grid-cols-2 gap-3 md:grid-cols-6">
-          <Select name="user" defaultValue={sp.user ?? ""} aria-label="User">
-            <option value="">All users</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </Select>
-          <Select name="entity" defaultValue={sp.entity ?? ""} aria-label="Entity">
-            <option value="">All entities</option>
-            {entities.map((e) => (
-              <option key={e.entity} value={e.entity}>{e.entity}</option>
-            ))}
-          </Select>
-          <Input name="action" placeholder="Action contains" defaultValue={sp.action ?? ""} aria-label="Action" />
-          <Input name="from" type="date" defaultValue={sp.from ?? ""} aria-label="From date" />
-          <Input name="to" type="date" defaultValue={sp.to ?? ""} aria-label="To date" />
-          <div className="flex gap-2">
-            <Button type="submit">Filter</Button>
-            <Link href="/admin/audit" className="inline-flex items-center px-2 text-sm text-stone-500 hover:text-stone-800">Reset</Link>
+      <PageHeader title="Audit log" description="Append-only record of who did what, newest first." icon={<ScrollText />} />
+      <TableCard
+        toolbar={
+          <div className="space-y-3">
+            <FilterBar>
+              {sp.entity && <input type="hidden" name="entity" value={sp.entity} />}
+              <FilterSelect name="user" defaultValue={sp.user ?? ""} aria-label="User">
+                <option value="">All users</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </FilterSelect>
+              <SearchInput name="action" placeholder="Action contains" defaultValue={sp.action ?? ""} aria-label="Action" className="min-w-44 max-w-56" />
+              <Input name="from" type="date" defaultValue={sp.from ?? ""} aria-label="From date" className="w-40" />
+              <Input name="to" type="date" defaultValue={sp.to ?? ""} aria-label="To date" className="w-40" />
+              <Button type="submit" variant="secondary">
+                Filter
+              </Button>
+              {filtered && (
+                <ButtonLink href="/admin/audit" variant="ghost">
+                  Reset
+                </ButtonLink>
+              )}
+              <ResultCount>
+                {total} entr{total === 1 ? "y" : "ies"}
+              </ResultCount>
+            </FilterBar>
+            {entities.length > 0 && (
+              <div className="flex gap-2 overflow-x-auto pb-0.5" role="group" aria-label="Filter by entity">
+                <FilterChip href={chipHref({ entity: undefined })} active={!sp.entity}>
+                  All entities
+                </FilterChip>
+                {entities.map((e) => (
+                  <FilterChip key={e.entity} href={chipHref({ entity: e.entity })} active={sp.entity === e.entity}>
+                    {e.entity}
+                  </FilterChip>
+                ))}
+              </div>
+            )}
           </div>
-        </form>
-      </Card>
-      <Card>
+        }
+        footer={<Pagination basePath="/admin/audit" params={{ user: sp.user, entity: sp.entity, action: sp.action, from: sp.from, to: sp.to }} page={page} pageSize={PAGE_SIZE} total={total} noun="entries" />}
+      >
         <Table>
           <THead>
             <TR>
@@ -101,26 +145,90 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
             </TR>
           </THead>
           <TBody>
-            {rows.length === 0 && <EmptyRow cols={5}>No audit entries match.</EmptyRow>}
-            {rows.map((r) => (
-              <TR key={r.id}>
-                <TD className="whitespace-nowrap text-stone-500">{formatDateTime(r.at)}</TD>
-                <TD>{r.user_name ?? <span className="text-stone-400">system</span>}</TD>
-                <TD><Badge tone={r.action.includes("failed") ? "red" : "blue"}>{r.action}</Badge></TD>
-                <TD className="whitespace-nowrap">{r.entity ? `${r.entity}${r.entity_id ? " #" + r.entity_id : ""}` : ""}</TD>
-                <TD className="max-w-md truncate font-mono text-xs text-stone-500" title={r.detail ?? ""}>{r.detail}</TD>
-              </TR>
-            ))}
+            {rows.length === 0 && (
+              <EmptyRow
+                cols={5}
+                icon={<ScrollText />}
+                title="No audit entries match"
+                action={
+                  filtered ? (
+                    <ButtonLink href="/admin/audit" variant="secondary" size="sm">
+                      Reset filters
+                    </ButtonLink>
+                  ) : undefined
+                }
+              >
+                {filtered ? "Try a wider date range or remove a filter." : "Activity will be recorded here as people use the system."}
+              </EmptyRow>
+            )}
+            {rows.map((r, i) => {
+              const day = localDateOf(r.at);
+              const newDay = i === 0 || localDateOf(rows[i - 1].at) !== day;
+              return (
+                <Fragment key={r.id}>
+                  {newDay && (
+                    <TR>
+                      <TD colSpan={5} className="!bg-surface-2 !py-1.5 text-label font-medium uppercase tracking-wide text-muted">
+                        {formatDate(day)}
+                      </TD>
+                    </TR>
+                  )}
+                  <TR>
+                    <TD className="whitespace-nowrap">
+                      <span className="flex items-center gap-2.5 text-muted tnum">
+                        <span aria-hidden className={`size-2 shrink-0 rounded-full ${r.action.includes("failed") ? "bg-danger" : "bg-brand-500"}`} />
+                        {timeOf(r.at)}
+                      </span>
+                    </TD>
+                    <TD>
+                      {r.user_name ? (
+                        <span className="flex items-center gap-2">
+                          <Avatar name={r.user_name} size="xs" />
+                          <span className="whitespace-nowrap">{r.user_name}</span>
+                        </span>
+                      ) : (
+                        <span className="text-faint">System</span>
+                      )}
+                    </TD>
+                    <TD>
+                      <Badge tone={actionTone(r.action)} dot={false}>
+                        {r.action}
+                      </Badge>
+                    </TD>
+                    <TD className="whitespace-nowrap">
+                      {r.entity ? (
+                        <span className="flex items-center gap-1.5">
+                          <span className="rounded-md bg-stone-100 px-1.5 py-0.5 text-label font-medium text-stone-700">{r.entity}</span>
+                          {r.entity_id && <span className="text-small text-muted tnum">#{r.entity_id}</span>}
+                        </span>
+                      ) : (
+                        ""
+                      )}
+                    </TD>
+                    <TD className="max-w-md truncate font-mono text-small text-muted" title={r.detail ?? ""}>
+                      {r.detail}
+                    </TD>
+                  </TR>
+                </Fragment>
+              );
+            })}
           </TBody>
         </Table>
-        <div className="flex items-center justify-between border-t border-stone-100 px-4 py-3 text-sm text-stone-600">
-          <span>Page {page} of {pages}</span>
-          <div className="flex gap-2">
-            {page > 1 && <Link className="rounded-lg border border-stone-300 px-3 py-1 hover:bg-stone-50" href={qs(page - 1)}>Previous</Link>}
-            {page < pages && <Link className="rounded-lg border border-stone-300 px-3 py-1 hover:bg-stone-50" href={qs(page + 1)}>Next</Link>}
-          </div>
-        </div>
-      </Card>
+      </TableCard>
     </>
   );
+}
+
+function actionTone(action: string): Tone {
+  const a = action.toLowerCase();
+  if (a.includes("failed") || a.includes("denied") || a.includes("locked")) return "danger";
+  if (a.includes("delete") || a.includes("remove") || a.includes("cancel") || a.includes("deactivate")) return "warning";
+  if (a.includes("create") || a.includes("add") || a.includes("login")) return "success";
+  return "info";
+}
+
+/** Time of day of a stored UTC timestamp, in local time. */
+function timeOf(ts: string): string {
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 }

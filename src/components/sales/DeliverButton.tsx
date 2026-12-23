@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Truck } from "lucide-react";
-import { Button, FormField, Input, Modal, SubmitButton } from "@/components/ui";
+import { Alert, Button, FormField, Input, Modal, SubmitButton } from "@/components/ui";
 import type { ActionResult } from "@/lib/action";
 import { markDelivered } from "@/app/(app)/sales/actions";
 
@@ -21,16 +21,12 @@ function Body({ id, today, hasMachines, onClose }: { id: number; today: string; 
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="id" value={id} />
-      <FormField label="Delivery date" htmlFor="d-date" error={state?.fieldErrors?.date}>
-        <Input id="d-date" name="date" type="date" required defaultValue={today} />
+      <FormField label="Delivery date" htmlFor="d-date" error={state?.fieldErrors?.date} required>
+        <Input id="d-date" name="date" type="date" required defaultValue={today} invalid={Boolean(state?.fieldErrors?.date)} />
       </FormField>
-      {hasMachines && <p className="text-xs text-stone-500">Warranty starts on the delivery date for each machine on this invoice.</p>}
-      {state && !state.ok && state.error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {state.error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
+      {hasMachines && <Alert tone="info">Warranty starts on the delivery date for each machine on this invoice.</Alert>}
+      {state && !state.ok && state.error && <Alert tone="danger">{state.error}</Alert>}
+      <div className="flex justify-end gap-2 border-t border-line-soft pt-4">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
@@ -48,7 +44,7 @@ export function DeliverButton({ id, today, hasMachines }: { id: number; today: s
         <Truck size={16} />
         Mark delivered
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Mark as delivered">
+      <Modal open={open} onClose={() => setOpen(false)} title="Mark as delivered" description="Record the day the customer received the goods.">
         {open && <Body id={id} today={today} hasMachines={hasMachines} onClose={() => setOpen(false)} />}
       </Modal>
     </>

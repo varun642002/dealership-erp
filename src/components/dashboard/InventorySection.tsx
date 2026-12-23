@@ -1,5 +1,6 @@
+import { AlertTriangle, Archive, Boxes, Hourglass } from "lucide-react";
 import Link from "next/link";
-import { Badge, Card, CardHeader, EmptyRow, StatCard, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import { StatusBadge, Card, CardHeader, EmptyRow, StatCard, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
 import { compactINR } from "@/lib/dashboard/format";
 import { yieldNow } from "@/lib/dashboard/queries";
 import { getDb } from "@/lib/db";
@@ -21,7 +22,7 @@ export async function InventorySection({ role }: { role: Role }) {
   const slowValue = flow.slow.reduce((s, r) => s + r.stock * r.purchasePrice, 0);
 
   return (
-    <section className="mb-10">
+    <section className="mb-12">
       <SectionTitle
         id="inventory"
         title="Inventory"
@@ -36,13 +37,13 @@ export async function InventorySection({ role }: { role: Role }) {
       />
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {showCost ? (
-          <StatCard label="Stock value (at cost)" value={compactINR(totals.costValue)} hint={`${formatNumber(totals.units)} units, ${totals.products} products`} />
+          <StatCard icon={<Boxes />} iconTone="info" label="Stock value (at cost)" value={compactINR(totals.costValue)} hint={`${formatNumber(totals.units)} units, ${totals.products} products`} />
         ) : (
-          <StatCard label="Units in stock" value={formatNumber(totals.units)} hint={`${totals.products} products`} />
+          <StatCard icon={<Boxes />} iconTone="info" label="Units in stock" value={formatNumber(totals.units)} hint={`${totals.products} products`} />
         )}
-        <StatCard label="Low-stock items" value={low.length} hint="at or below reorder level" />
-        <StatCard label="Slow-moving" value={flow.slow.length} hint={showCost ? `${compactINR(slowValue)} tied up; no sale in ${SLOW_DAYS} days` : `no sale in ${SLOW_DAYS} days`} />
-        <StatCard label="Dead stock" value={flow.dead.length} hint={showCost ? `${compactINR(deadValue)} tied up; no sale in ${DEAD_DAYS} days` : `no sale in ${DEAD_DAYS} days`} />
+        <StatCard icon={<AlertTriangle />} iconTone="warning" label="Low-stock items" value={low.length} hint="at or below reorder level" />
+        <StatCard icon={<Hourglass />} iconTone="earth" label="Slow-moving" value={flow.slow.length} hint={showCost ? `${compactINR(slowValue)} tied up; no sale in ${SLOW_DAYS} days` : `no sale in ${SLOW_DAYS} days`} />
+        <StatCard icon={<Archive />} iconTone="danger" label="Dead stock" value={flow.dead.length} hint={showCost ? `${compactINR(deadValue)} tied up; no sale in ${DEAD_DAYS} days` : `no sale in ${DEAD_DAYS} days`} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -70,7 +71,7 @@ export async function InventorySection({ role }: { role: Role }) {
                   <TD className="max-w-[14rem] truncate">{p.name}</TD>
                   <TD className="text-right tabular-nums">{p.stock_qty}</TD>
                   <TD className="text-right tabular-nums">{p.reorder_level}</TD>
-                  <TD>{p.stock_qty <= p.safety_stock ? <Badge tone="red">Critical</Badge> : <Badge tone="amber">Low</Badge>}</TD>
+                  <TD><StatusBadge status={p.stock_qty <= p.safety_stock ? "critical" : "low"} /></TD>
                 </TR>
               ))}
             </TBody>

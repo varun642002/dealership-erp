@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { Button, FormField, Input, Modal, Select, SubmitButton } from "@/components/ui";
 import { recordPayment } from "@/app/(app)/procurement/actions";
 import { formatINR } from "@/lib/money";
-import { FormError, useOnSuccess, type ActionState } from "./shared";
+import { DialogActions, FormError, useOnSuccess, type ActionState } from "./shared";
 
 function PayForm({ poId, balance, today, onClose }: { poId: number; balance: number; today: string; onClose: () => void }) {
   const [state, action] = useActionState<ActionState, FormData>(recordPayment, null);
@@ -13,11 +13,12 @@ function PayForm({ poId, balance, today, onClose }: { poId: number; balance: num
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="poId" value={poId} />
-      <p className="text-sm text-stone-600">
-        Outstanding on this order: <strong>{formatINR(balance)}</strong>
-      </p>
-      <FormField label="Amount (Rs.)" htmlFor={`pay-amt-${poId}`} error={fe?.amount}>
-        <Input id={`pay-amt-${poId}`} name="amount" type="number" min="0.01" step="0.01" defaultValue={(balance / 100).toFixed(2)} required invalid={!!fe?.amount} />
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2 px-3.5 py-3">
+        <span className="text-body text-muted">Outstanding on this order</span>
+        <span className="text-section tnum text-ink">{formatINR(balance)}</span>
+      </div>
+      <FormField label="Amount" htmlFor={`pay-amt-${poId}`} error={fe?.amount} required>
+        <Input id={`pay-amt-${poId}`} name="amount" type="number" min="0.01" step="0.01" prefix="₹" inputClassName="tnum" defaultValue={(balance / 100).toFixed(2)} required invalid={!!fe?.amount} />
       </FormField>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Mode" htmlFor={`pay-mode-${poId}`} error={fe?.mode}>
@@ -33,12 +34,12 @@ function PayForm({ poId, balance, today, onClose }: { poId: number; balance: num
         </FormField>
       </div>
       <FormError state={state} />
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>
+      <DialogActions>
+        <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <SubmitButton>Record payment</SubmitButton>
-      </div>
+      </DialogActions>
     </form>
   );
 }
@@ -65,7 +66,7 @@ export function PayButton({
       <Button variant={variant} size={size} onClick={() => setOpen(true)}>
         {label}
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Record supplier payment">
+      <Modal open={open} onClose={() => setOpen(false)} title="Record supplier payment" description="Payment is applied to this purchase order.">
         <PayForm poId={poId} balance={balance} today={today} onClose={() => setOpen(false)} />
       </Modal>
     </>
