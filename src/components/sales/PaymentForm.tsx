@@ -1,0 +1,124 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { IndianRupee } from "lucide-react";
+import { Button, FormField, Input, Modal, Select, SubmitButton } from "@/components/ui";
+import type { ActionResult } from "@/lib/action";
+import { formatINR } from "@/lib/money";
+import { PAYMENT_MODES } from "@/lib/sales/calc";
+import { recordPayment } from "@/app/(app)/sales/actions";
+
+type State = ActionResult<unknown> | null;
+
+export type PayableInvoice = { id: number; no: string; customer_name: string; balance: number };
+
+const MODE_LABEL: Record<string, string> = { cash: "Cash", upi: "UPI", bank: "Bank transfer", cheque: "Cheque", finance: "Finance disbursement" };
+
+function PaymentFormBody({ invoices, today, onClose }: { invoices: PayableInvoice[]; today: string; onClose: () => void }) {
+  const router = useRouter();
+  const [state, action] = useActionState<State, FormData>(recordPayment, null);
+  const [invoiceId, setInvoiceId] = useState(invoices[0]?.id ?? 0);
+  const selected = invoices.find((i) => i.id === invoiceId);
+  const [amount, setAmount] = useState(selected ? String(selected.balance / 100) : "");
+  const fe = state?.fieldErrors;
+
+  useEffect(() => {
+    if (!state?.ok) return;
+    onClose();
+    router.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <form action={action} className="space-y-4">
+      {invoices.length === 1 ? (
+        <>
+          <input type="hidden" name="invoiceId" value={invoices[0].id} />
+          <p className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700">
+            {invoices[0].no} - {invoices[0].customer_name}
+            <span className="block text-xs text-stone-500">Balance due {formatINR(invoices[0].balance)}</span>
+          </p>
+        </>
+      ) : (
+        <FormField label="Invoice" htmlFor="p-inv" error={fe?.invoiceId}>
+          <Select
+            id="p-inv"
+            name="invoiceId"
+            value={invoiceId}
+            onChange={(e) => {
+              const id = Number(e.target.value);
+              setInvoiceId(id);
+              const inv = invoices.find((i) => i.id === id);
+              if (inv) setAmount(String(inv.balance / 100));
+            }}
+          >
+            {invoices.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.no} - {i.customer_name} (due {formatINR(i.balance)})
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Amount (INR)" htmlFor="p-amt" error={fe?.amount} hint={selected ? `Balance due ${formatINR(selected.balance)}` : undefined}>
+          <Input id="p-amt" name="amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </FormField>
+        <FormField label="Payment date" htmlFor="p-date" error={fe?.date}>
+          <Input id="p-date" name="date" type="date" required defaultValue={today} />
+        </FormField>
+        <FormField label="Mode" htmlFor="p-mode" error={fe?.mode}>
+          <Select id="p-mode" name="mode" defaultValue="cash">
+            {PAYMENT_MODES.map((m) => (
+              <option key={m} value={m}>
+                {MODE_LABEL[m]}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label="Reference no." htmlFor="p-ref" error={fe?.refNo} hint="UPI / cheque / UTR number">
+          <Input id="p-ref" name="refNo" maxLength={60} />
+        </FormField>
+      </div>
+      {state && !state.ok && state.error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {state.error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <SubmitButton>Record payment</SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** Button + modal. Pass one invoice for the invoice page, or many to let the user pick (payments page). */
+export function RecordPaymentButton({
+  invoices,
+  today,
+  label = "Record payment",
+  variant = "primary",
+}: {
+  invoices: PayableInvoice[];
+  today: string;
+  label?: string;
+  variant?: "primary" | "secondary";
+}) {
+  const [open, setOpen] = useState(false);
+  if (invoices.length === 0) return null;
+  return (
+    <>
+      <Button variant={variant} onClick={() => setOpen(true)}>
+        <IndianRupee size={16} />
+        {label}
+      </Button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Record payment">
+        {open && <PaymentFormBody invoices={invoices} today={today} onClose={() => setOpen(false)} />}
+      </Modal>
+    </>
+  );
+}
