@@ -216,7 +216,7 @@ export function UsersManager({ users, meId, roles }: { users: UserRowData[]; meI
         }
       />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <StatCard label="Total users" value={users.length} icon={<Users />} iconTone="info" />
         <StatCard label="Active" value={activeCount} hint={`${users.length - activeCount} deactivated`} icon={<Power />} iconTone="success" />
         <StatCard label="Awaiting first sign-in" value={pendingPw} hint="Must change password" icon={<KeyRound />} iconTone={pendingPw > 0 ? "warning" : "neutral"} />

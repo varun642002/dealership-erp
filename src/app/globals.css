@@ -183,10 +183,6 @@ h1, h2, h3 {
   text-wrap: balance;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-brand-500);
-  outline-offset: 2px;
-}
 
 /* Numbers line up in every right-aligned table column and KPI. */
 td.text-right, th.text-right, .tnum, .tabular-nums {
@@ -199,6 +195,11 @@ td.text-right, th.text-right, .tnum, .tabular-nums {
 }
 
 @layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+  }
+
   /* A bare `grid` has one auto column that grows to its widest child (wide tables); pin it to the container. */
   .grid {
     grid-template-columns: minmax(0, 1fr);

@@ -325,17 +325,17 @@ export function DocEditor({
                 <option key={p.id} value={productLabel(p)} label={p.kind === "machine" ? "Machine" : "Spare part"} />
               ))}
             </datalist>
-            <Table className="min-w-[940px] [&_td]:px-2 [&_td]:align-top [&_th]:px-2">
+            <Table className="min-w-[860px] [&_td]:px-2 [&_td]:align-top [&_th]:px-2">
               <THead>
                 <tr>
                   <TH className="w-8">#</TH>
-                  <TH className="min-w-[260px]">Product or part</TH>
-                  <TH className="min-w-[170px]">Serial / chassis no.</TH>
-                  <TH numeric className="w-[76px]">Qty</TH>
-                  <TH numeric className="min-w-[120px]">Rate</TH>
-                  <TH numeric className="min-w-[110px]">Discount</TH>
-                  <TH numeric className="min-w-[96px]">GST</TH>
-                  <TH numeric className="min-w-[110px]">Amount</TH>
+                  <TH className="min-w-[220px]">Product or part</TH>
+                  <TH className="min-w-[140px]">Serial / chassis no.</TH>
+                  <TH numeric className="w-24 min-w-[84px]">Qty</TH>
+                  <TH numeric className="w-36 min-w-[110px]">Rate</TH>
+                  <TH numeric className="w-32 min-w-[100px]">Discount</TH>
+                  <TH numeric className="w-20 min-w-[80px]">GST</TH>
+                  <TH numeric className="w-32 min-w-[104px]">Amount</TH>
                   <TH className="w-10"><span className="sr-only">Remove</span></TH>
                 </tr>
               </THead>
@@ -405,7 +405,7 @@ export function DocEditor({
                           inputMode="decimal"
                           prefix="₹"
                           value={line.rate}
-                          inputClassName="text-right tabular-nums"
+                          inputClassName="w-20 text-right tabular-nums"
                           onChange={(e) => patch(line.key, { rate: e.target.value })}
                           aria-label={`Item ${idx + 1} rate`}
                         />
@@ -416,7 +416,7 @@ export function DocEditor({
                           prefix="₹"
                           value={line.discount}
                           invalid={overDiscount}
-                          inputClassName="text-right tabular-nums"
+                          inputClassName="w-20 text-right tabular-nums"
                           onChange={(e) => patch(line.key, { discount: e.target.value })}
                           placeholder="0"
                           aria-label={`Item ${idx + 1} discount`}

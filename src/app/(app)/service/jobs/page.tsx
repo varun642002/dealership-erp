@@ -182,12 +182,12 @@ function JobTable({ jobs }: { jobs: JobListRow[] }) {
               <div className="flex items-center gap-2.5">
                 <Avatar name={j.customer_name} size="sm" />
                 <div className="min-w-0">
-                  <div className="font-medium text-ink">{j.customer_name}</div>
+                  <div className="whitespace-nowrap font-medium text-ink">{j.customer_name}</div>
                   <div className="text-small text-muted">{j.customer_phone}</div>
                 </div>
               </div>
             </TD>
-            <TD className="max-w-[16rem] truncate text-stone-600" title={j.machine ?? ""}>
+            <TD className="max-w-[10rem] truncate text-stone-600" title={j.machine ?? ""}>
               {j.machine ?? <span className="text-faint">&mdash;</span>}
             </TD>
             <TD>
@@ -217,11 +217,11 @@ const COLUMN_DOT: Record<JobStatus, string> = {
 
 function Board({ jobs, counts }: { jobs: JobListRow[]; counts: Record<JobStatus, number> & { all: number } }) {
   return (
-    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3 xl:grid xl:grid-cols-6 xl:overflow-visible">
+    <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-3 2xl:grid 2xl:grid-cols-6 2xl:overflow-visible">
       {JOB_STATUSES.map((s) => {
         const col = jobs.filter((j) => j.status === s);
         return (
-          <section key={s} aria-label={`${STATUS_LABELS[s]} jobs`} className="flex w-72 shrink-0 flex-col rounded-xl border border-line bg-surface-2 xl:w-auto">
+          <section key={s} aria-label={`${STATUS_LABELS[s]} jobs`} className="flex w-64 shrink-0 flex-col rounded-xl border border-line bg-surface-2 2xl:w-auto">
             <header className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2.5">
               <div className="flex items-center gap-2">
                 <span aria-hidden className={cn("size-2 rounded-full", COLUMN_DOT[s])} />
@@ -238,15 +238,15 @@ function Board({ jobs, counts }: { jobs: JobListRow[]; counts: Record<JobStatus,
                     className="block rounded-lg border border-line bg-surface p-3 shadow-xs transition-[box-shadow,border-color] duration-150 hover:border-line-strong hover:shadow-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500/35"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-body font-semibold text-ink">{j.job_no}</span>
-                      {j.type !== "paid" && <Badge tone={j.type === "warranty" ? "green" : "blue"} size="sm">{j.type === "warranty" ? "Warranty" : "Free"}</Badge>}
+                      <span className="whitespace-nowrap text-body font-semibold text-ink">{j.job_no}</span>
+                      {j.type !== "paid" && <Badge className="shrink-0" tone={j.type === "warranty" ? "green" : "blue"} size="sm">{j.type === "warranty" ? "Warranty" : "Free"}</Badge>}
                     </div>
                     <p className="mt-1 text-body text-stone-700">{j.customer_name}</p>
                     <p className="truncate text-small text-muted">{j.machine ?? "Machine not recorded"}</p>
                     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line-soft pt-2 text-small text-muted">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <Wrench size={12} className="shrink-0" aria-hidden />
-                        <span className="truncate">{j.technician_name ?? "Unassigned"}</span>
+                        <span className="truncate" title={j.technician_name ?? undefined}>{(j.technician_name ?? "Unassigned").split(" ")[0]}</span>
                       </span>
                       <span className="shrink-0">{formatDate(j.opened_at)}</span>
                     </div>
