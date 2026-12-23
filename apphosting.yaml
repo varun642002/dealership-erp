@@ -1,0 +1,15 @@
+# Firebase App Hosting (Cloud Run) settings.
+# One instance only: the app keeps its SQLite file on the instance's local disk,
+# so extra instances would each have their own separate database.
+runConfig:
+  cpu: 1
+  memoryMiB: 1024
+  minInstances: 0
+  maxInstances: 1
+  concurrency: 80
+
+env:
+  - variable: ERP_SEED_DEMO
+    value: "1"
+    availability:
+      - RUNTIME

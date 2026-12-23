@@ -1,0 +1,7 @@
+{
+  "apphosting": {
+    "backendId": "dealership-erp",
+    "rootDir": "./",
+    "ignore": ["node_modules", ".git", ".next", "data", "firebase-debug.log", "firebase-debug.*.log"]
+  }
+}
